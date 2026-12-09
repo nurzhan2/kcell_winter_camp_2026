@@ -199,7 +199,12 @@ class StatsPageTests(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Пока ничего не печатали")
         self.assertContains(r, "<svg")
-        self.assertEqual(r.context["stale"], None)
+
+    def test_no_pricing_yet(self):
+        with patch("importlib.util.find_spec", return_value=None):
+            self.assertIsNone(stats.stale())
+            r = self.client.get("/stats/")
+        self.assertContains(r, "появится вместе с /api/products/stale/")
 
     def test_with_jobs(self):
         t = Template.objects.create(slug="mini", name="Мини QR", data=TPL)
