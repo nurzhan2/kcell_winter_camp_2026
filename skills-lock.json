@@ -1,0 +1,110 @@
+{
+  "skills": {
+    "celery-patterns": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "fba15fe355038081ec05669071a76ad74170a4232933a9d05237c34d64ce0dad",
+      "skillPath": ".claude/skills/celery-patterns/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "code-quality": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "9a3ec1d5e29023124bd6787601d805f321cff905e7d9d13faea64e4ae990d4a1",
+      "skillPath": ".claude/skills/code-quality/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "django-extensions": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "e6980ab600f9d1d28fb44a7d5509dca8b8afa50feac3e2fe9a5d342db5732643",
+      "skillPath": ".claude/skills/django-extensions/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "django-forms": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "db273096f5431c66342e8622d9333a3e239cf9a761eb329997422486a038213b",
+      "skillPath": ".claude/skills/django-forms/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "django-models": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "7366fe0bd5cf8f3d061dfb2e2d948ae3300505383e4f6613be052265347b70d4",
+      "skillPath": ".claude/skills/django-models/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "django-templates": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "8f053903a9e39de9ebfc77e0a4b796b4883daf878f6b785917bd4d708499688b",
+      "skillPath": ".claude/skills/django-templates/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "docs-sync": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "6de5927ec6cf6cbf9282aa61d64a868fe1af4eab2dd3f435fcb9fde304191c39",
+      "skillPath": ".claude/skills/docs-sync/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "htmx-patterns": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "f7b16d12c802fe1f1c3593b97de134d44a2495ac055ecb368c9b9e8400bab2ba",
+      "skillPath": ".claude/skills/htmx-patterns/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "onboard": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "f7cff079d913c1ee7fac23f6bf68f7433dee1042d80ba2d33ca43932edc8cb70",
+      "skillPath": ".claude/skills/onboard/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "pr-review": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "88c03384169b8ba92b6deb3ada6cbae02e3209c48614dbd189003ddf29267348",
+      "skillPath": ".claude/skills/pr-review/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "pr-summary": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "8062d011883cd4e1bd85dc8bd3fcc68896b9286767c0d11fc388ba02a7e92154",
+      "skillPath": ".claude/skills/pr-summary/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "pytest-django-patterns": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "c76cac5e37e4bc83f800820fa314d03d6f52ebada38da6c5d1971145551eb534",
+      "skillPath": ".claude/skills/pytest-django-patterns/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "skill-creator": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "7db8d2b9c20afa29955bcb79948dc8883144d4a2db07de8b87a2becd5bf999ce",
+      "skillPath": ".claude/skills/skill-creator/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "systematic-debugging": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "d2a5b6128693497237f92cd44cf23499d55d190355b5f735ec73f1460e4be663",
+      "skillPath": ".claude/skills/systematic-debugging/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    },
+    "worktree-commit-merge": {
+      "commit": "ef057aafe8d8a30044786807fb6b5d0eb728c26c",
+      "computedHash": "e7eea8faa166b76951db4786ed11ae422da64e404e9b0fcaf90837a52e2f0ddf",
+      "skillPath": ".claude/skills/worktree-commit-merge/SKILL.md",
+      "source": "waldencui/claude-code-django",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
