@@ -71,7 +71,7 @@ def autofix(request):
     return Response({"template": fixed, "lint": result, "before": qa.lint_template(tpl, product)})
 
 
-@extend_schema(summary="Статус ИИ-генерации", description="enabled=false, если не задан ANTHROPIC_API_KEY: кнопку в редакторе прячем.",
+@extend_schema(summary="Статус ИИ-генерации", description="enabled=false, если не задан PRICETAGS_AI_KEY: кнопку в редакторе прячем.",
                responses={200: inline_serializer("AIStatus", {
                    "enabled": serializers.BooleanField(), "model": serializers.CharField(allow_null=True),
                    "max_iterations": serializers.IntegerField()})})
@@ -93,13 +93,14 @@ def ai_status(request):
                   "текст на казахском и русском"})],
     responses={200: inline_serializer("GenerateResult", {
         "template": serializers.JSONField(), "lint": LINT, "iterations": serializers.IntegerField(),
-        "log": serializers.ListField(child=serializers.DictField())}),
+        "log": serializers.ListField(child=serializers.CharField()),
+        "steps": serializers.ListField(child=serializers.DictField())}),
         400: ERRORS, 422: ERRORS, 502: ERRORS, 503: ERRORS})
 @api_view(["POST"])
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def generate(request):
     if not ai.enabled():
-        return Response({"errors": ["ИИ-генерация выключена: на сервере не задан ANTHROPIC_API_KEY"]},
+        return Response({"errors": ["ИИ-генерация выключена: на сервере не задан PRICETAGS_AI_KEY"]},
                         status.HTTP_503_SERVICE_UNAVAILABLE)
     prompt = (request.data.get("prompt") or "").strip()
     image = request.FILES.get("image")
