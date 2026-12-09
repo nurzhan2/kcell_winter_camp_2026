@@ -1,4 +1,6 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:kcell_pricetags/data/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kcell_pricetags/data/models.dart';
 import 'package:kcell_pricetags/features/products/bloc/selection_cubit.dart';
@@ -134,4 +136,32 @@ void main() {
     await tester.pump();
     expect(find.text('Все ценники актуальны'), findsOneWidget);
   });
+
+  test('ошибка сервера в списке товаров: понятное сообщение, а не ParallelWaitError', () async {
+    final dio = Dio();
+    dio.httpClientAdapter = _Status400();
+    final api = Api('http://x', dio: dio);
+    expect(
+      () => api.products(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          'Ошибка сервера (400)',
+        ),
+      ),
+    );
+  });
+}
+
+class _Status400 implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions o,
+    Stream<List<int>>? body,
+    Future<void>? cancel,
+  ) async => ResponseBody.fromString('Bad Request', 400);
+
+  @override
+  void close({bool force = false}) {}
 }

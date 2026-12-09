@@ -74,16 +74,14 @@ class Api {
 
   /// Товары с пометкой «устарел»: список и /api/products/stale/ грузятся параллельно.
   Future<List<Product>> products({String search = ''}) => _call(() async {
-    final (r, stale) = await (
-      _dio.get(
-        '/api/products/',
-        queryParameters: {
-          'limit': 200,
-          if (search.isNotEmpty) 'search': search,
-        },
-      ),
-      _stale(),
-    ).wait;
+    // stale грузится параллельно; ignore(), чтобы его ошибка не всплыла
+    // необработанной, если список товаров упадёт первым
+    final staleF = _stale()..ignore();
+    final r = await _dio.get(
+      '/api/products/',
+      queryParameters: {'limit': 200, if (search.isNotEmpty) 'search': search},
+    );
+    final stale = await staleF;
     return [
       for (final j in _results(r.data))
         if (Product.fromJson(j) case final p) p.withStale(stale[p.id]),
