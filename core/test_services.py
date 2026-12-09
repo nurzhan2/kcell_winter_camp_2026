@@ -7,7 +7,10 @@ from pypdf import PdfReader
 
 from core.services.formatting import NNBSP, money, render_template_string, resolve
 from core.services.layout import compute_layout
-from core.services.pdf import html_to_pdf
+from unittest import mock
+
+from core.services import pdf as pdfmod
+from core.services.pdf import html_to_pdf, split_document
 from core.services.render import TagCache, fit_font, render_document_html, render_tag_html, tag_cache
 from core.services.units import to_mm
 from core.services.validation import validate_template
@@ -354,3 +357,30 @@ class PdfTest(SimpleTestCase):
         html_to_pdf("<p>x</p>")
         with self.assertRaises(RuntimeError):
             asyncio.get_running_loop()
+
+
+class PdfChunksTest(SimpleTestCase):
+    def items(self, n):
+        return [(dict(PRODUCT, id=f"p{i}", name=f"Товар номер {i}"), 1) for i in range(n)]
+
+    def test_split(self):
+        html = render_document_html(TEMPLATE, self.items(30))  # 4 листа
+        parts = split_document(html, 3)
+        self.assertEqual([p.count('<section class="sheet">') for p in parts], [2, 2])
+        self.assertTrue(all(p.startswith("<!DOCTYPE html>") and "@font-face" in p for p in parts))
+        self.assertEqual(sum(p.count('class="slot"') for p in parts), 30)
+
+    def test_parallel_keeps_page_order(self):
+        html = render_document_html(TEMPLATE, self.items(30))
+        with mock.patch.object(pdfmod, "CHUNK_FROM", 8), mock.patch.object(pdfmod, "MAX_PARALLEL", 4),                 mock.patch.object(pdfmod, "_render_parallel", wraps=pdfmod._render_parallel) as par:
+            r = PdfReader(io.BytesIO(html_to_pdf(html)))
+        par.assert_called_once()
+        self.assertEqual(par.call_args.args[1], 4)
+        self.assertEqual(len(r.pages), 4)
+        for page, first in zip(r.pages, (0, 8, 16, 24)):
+            self.assertIn(f"Товар номер {first}", page.extract_text())
+
+    def test_small_document_not_split(self):
+        with mock.patch.object(pdfmod, "_render_parallel") as par:
+            html_to_pdf(render_document_html(TEMPLATE, self.items(10)))
+        par.assert_not_called()
