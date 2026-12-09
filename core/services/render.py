@@ -22,7 +22,8 @@ MIN_FONT = 4
 
 COLOR = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgba?\([\d.,\s%]+\)")
 DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$")
-BORDER_STYLES ={"solid", "dashed", "dotted", "none"}
+DECORATIONS = {"none", "line-through", "underline"}
+BORDER_STYLES = {"solid", "dashed", "dotted", "none"}
 JUSTIFY = {"left": "flex-start", "center": "center", "right": "flex-end"}
 ALIGN = {"top": "flex-start", "middle": "center", "bottom": "flex-end"}
 
@@ -116,6 +117,8 @@ def _element(el, product):
             style += f";background:{_color(el['background'])};border-radius:{radius}mm"
         if el.get("italic"):
             style += ";font-style:italic"
+        if el.get("decoration") in DECORATIONS:
+            style += f";text-decoration:{el['decoration']}"
         return f'<div class="el text" data-id="{escape(str(el.get("id", "")))}" style="{style}"><span>{escape(text)}</span></div>'
 
     if kind in ("rect", "circle"):

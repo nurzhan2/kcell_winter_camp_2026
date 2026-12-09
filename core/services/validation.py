@@ -1,5 +1,6 @@
 from .formatting import FILTERS, placeholders, resolve
 from .layout import compute_layout
+from .render import COLOR, DECORATIONS
 from .units import to_mm
 
 TYPES = {"text", "rect", "circle", "qr", "image", "line"}
@@ -86,10 +87,21 @@ def validate_template(data, product=None):
         if kind == "text":
             if not el.get("bind") and "template" not in el:
                 errors.append(f"{where}: у текста нужен bind или template")
+            if "template" in el and not isinstance(el["template"], str):
+                errors.append(f"{where}: template должен быть строкой")
+            if "decoration" in el and el["decoration"] not in DECORATIONS:
+                errors.append(f"{where}: decoration может быть: {', '.join(sorted(DECORATIONS))}")
             if "font_size" in el and not (isinstance(el["font_size"], (int, float)) and el["font_size"] > 0):
                 errors.append(f"{where}: font_size должен быть числом больше 0")
             if el.get("fit") not in (None, "shrink"):
                 errors.append(f"{where}: fit может быть только shrink")
+        elif kind in ("rect", "circle"):
+            if "stroke" in el and not (isinstance(el["stroke"], str) and COLOR.fullmatch(el["stroke"].strip())):
+                errors.append(f"{where}: stroke должен быть цветом, например #8b2fc9")
+            if "stroke_width" in el:
+                sw = _size(el, "stroke_width", errors, where)
+                if sw is not None and sw <= 0:
+                    errors.append(f"{where}: stroke_width должен быть больше 0")
         elif kind == "qr" and not el.get("bind") and not el.get("value"):
             errors.append(f"{where}: у QR нужен bind или value")
         elif kind == "image" and not el.get("src"):
