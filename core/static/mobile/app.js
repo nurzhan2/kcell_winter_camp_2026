@@ -61,7 +61,7 @@
   function go(tab, step = null) {
     stopScan && stopScan(); stopScan = null;
     clearTimeout(pollTimer);
-    state.tab = tab; state.step = step;
+    state.tab = tab; state.step = step; $('#toast').hidden = true;
     document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     ({ scan: scanView, products: productsView, jobs: jobsView })[tab]();
     badge(); scrollTo(0, 0);
@@ -74,11 +74,11 @@
     const cam = el('div', { class: 'cam' });
     const manual = el('input', { type: 'text', placeholder: 'или вставьте ссылку из QR', inputmode: 'url' });
     view.replaceChildren(cam, found,
-      el('div', { class: 'row' }, manual, el('button', { class: 'btn sec', style: 'flex:none;width:110px', onclick: () => lookup(manual.value.trim()) }, 'Найти')));
+      el('div', { class: 'row' }, manual, el('button', { class: 'btn sec', style: 'flex:none;width:110px', onclick: () => lookup(manual.value.trim(), true) }, 'Найти')));
     let busy = false;
 
-    async function lookup(qr) {
-      if (!qr || busy) return;
+    async function lookup(qr, manualInput) {
+      if (!qr || (busy && !manualInput)) return;
       busy = true;
       try {
         const p = flat(await api('/api/products/lookup/?qr=' + encodeURIComponent(qr)));
@@ -179,6 +179,12 @@
       const w = (t.width_mm || 85) * 3.78, h = (t.height_mm || 67) * 3.78;
       const f = el('iframe', { width: w, height: h, title: t.name, loading: 'lazy' });
       const url = `/api/templates/${t.slug}/preview/?product=${encodeURIComponent(first.id)}`;
+      // preview отдаёт лист A4 с ценником в углу: оставляем только сам ценник
+      f.addEventListener('load', () => {
+        const d = f.contentDocument; if (!d || !d.head) return;
+        d.head.append(Object.assign(d.createElement('style'), { textContent:
+          `body{background:#fff!important}.sheet{width:${t.width_mm}mm!important;height:${t.height_mm}mm!important;margin:0!important;box-shadow:none!important}.slot{left:0!important;top:0!important}.cut{display:none}` }));
+      });
       if (window.USE_MOCK) window.mockApi(url).then(r => f.srcdoc = r.html); else f.src = url;
       pv.append(f);
       requestAnimationFrame(() => {
