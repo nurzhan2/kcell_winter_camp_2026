@@ -51,6 +51,20 @@ class PageTests(APITestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertEqual(self.client.get("/dashboard/").status_code, 404)
 
+    def test_preview_frameable(self):
+        self.assertEqual(self.client.get("/").get("X-Frame-Options"), "SAMEORIGIN")
+
+    def test_service_worker(self):
+        f = tempfile.NamedTemporaryFile("w", suffix=".js", delete=False)
+        f.write("self.addEventListener('fetch', () => {})")
+        f.close()
+        with patch("core.views.finders.find", return_value=f.name):
+            r = self.client.get("/m/sw.js")
+            self.assertEqual((r["Service-Worker-Allowed"], r["Content-Type"]), ("/m/", "application/javascript"))
+            r.close()
+        with patch("core.views.finders.find", return_value=None):
+            self.assertEqual(self.client.get("/m/sw.js").status_code, 404)
+
     def test_healthz(self):
         self.assertEqual(self.client.get("/healthz").json(), {"db": "ok", "redis": "skipped"})
 

@@ -3,8 +3,9 @@ import logging
 import time
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.db import connection, transaction
-from django.http import FileResponse, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action, api_view
@@ -198,3 +199,14 @@ def healthz(request):
     else:
         res["redis"] = "skipped"
     return JsonResponse(res, status=200 if ok else 503)
+
+
+def service_worker(request):
+    # sw.js лежит в static, но scope ему нужен /m/
+    path = finders.find("mobile/sw.js")
+    if not path:
+        raise Http404
+    resp = FileResponse(open(path, "rb"), content_type="application/javascript")
+    resp["Service-Worker-Allowed"] = "/m/"
+    resp["Cache-Control"] = "no-cache"
+    return resp

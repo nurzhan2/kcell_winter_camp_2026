@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/print/preview/", views.print_preview, name="print-preview"),
     path("api/", include(router.urls)),
     path("editor/", TemplateView.as_view(template_name="editor/index.html"), name="editor"),
+    path("m/sw.js", views.service_worker, name="sw"),
     path("m/", TemplateView.as_view(template_name="mobile/index.html"), name="mobile"),
     path("", TemplateView.as_view(template_name="core/landing.html"), name="landing"),
 ]

@@ -57,6 +57,8 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+# превью ценников открываются в iframe редактора и мобилки
+X_FRAME_OPTIONS = "SAMEORIGIN"
 
 TEMPLATES = [
     {
