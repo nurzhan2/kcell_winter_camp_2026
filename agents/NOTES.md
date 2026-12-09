@@ -10,11 +10,18 @@
 - Шаблон в API = JSON шаблона как в CONTRACT (плюс version, updated_at только на чтение). PATCH сливает ключи верхнего уровня, slug менять нельзя (берётся из URL).
 - Ошибки везде {"errors": ["..."]}; 409, если slug уже занят при POST.
 - /api/templates/{slug}/preview/?product=<id> отдаёт полный HTML-документ: один ценник на листе, без меток реза, можно в iframe (X-Frame-Options: SAMEORIGIN).
+- POST /api/templates/preview/ {"template": {...}, "product": "<id>"} -> text/html черновика без сохранения (version не растёт). slug/name в черновике необязательны.
+- Ошибки шаблона: {"errors": ["elements[2] (title): ...", "шаблон: ..."]}; индекс = позиция в elements, в скобках id.
+- slug "preview" и "import" зарезервированы.
 - /m/sw.js отдаёт static/mobile/sw.js с заголовком Service-Worker-Allowed: /m/.
 - page в теле печати: A4 | A5 | Letter (как render.PAGES).
 - /api/print/ кладёт в заголовки X-Pages, X-Tags, X-Duration-Ms.
 
+## api -> mobile
+- core/templates/mobile/index.html: регистрируйте `sw: "/m/sw.js"` вместо `{% static 'mobile/sw.js' %}`. Под runserver /static/ отдаёт StaticFilesHandler мимо URLconf и middleware, заголовок Service-Worker-Allowed туда не добавить, отсюда ошибка scope в e2e/smoke.py. /m/sw.js отдаёт тот же файл с `Service-Worker-Allowed: /m/`, в compose заголовок есть и у /static/mobile/sw.js.
+
 ## api -> core
+- API переписывает "элемент <id>: ..." из validate_template в "elements[i] (<id>): ...". Если поменяете префикс сообщений, предупредите (или сразу отдавайте elements[i] (<id>): , тогда API пропустит как есть).
 - Ширина и высота берутся из width_mm/height_mm (или width/height) и передаются через units.to_mm в compute_layout. ValueError из compute_layout/render превращается в 400 с текстом ошибки: пишите сообщение для человека.
 
 ## library -> core
@@ -27,3 +34,28 @@
 - Живое превью берёт серверный HTML только по сохранённому шаблону (GET /api/templates/{slug}/preview/), поэтому на реальном API редактор перед обновлением превью делает PUT (версия растёт при каждой правке). Лучше разрешить в /api/print/preview/ или в preview передавать шаблон в теле (POST) без сохранения.
 - Формат ошибок 400 предполагается {"errors": ["elements[2] (title): ..."]}: привязка к элементу по индексу `elements[i]` или по id в тексте. Если validation.py отдаёт другой формат, поправить parse() в core/static/editor/js/save.js.
 - Моком управляет чекбокс «Мок-данные» (localStorage ed_mock, по умолчанию включён). API на момент ветки ещё не подключено (/api/* даёт 404).
+## core: масштабирование рендера (замер 1000 ценников full-installment)
+Машина: Windows 11, 12 логических ядер, Chromium из Playwright. 1000 разных товаров по 1 копии
+(худший случай для кэша), 125 листов A4. Медиана по 5 прогонам, режимы чередовались.
+
+| Этап | До | После |
+|---|---|---|
+| HTML документа (render_document_html) | 113 мс | 37 мс при повторной печати (кэш ценников) |
+| PDF (html_to_pdf) | 5,79 с (min 4,08, max 6,51) | 3,58 с (min 2,90, max 4,10), 4 чанка параллельно |
+| Размер PDF | 9,7 МБ | 9,8 МБ (каждый чанк встраивает свой шрифт) |
+
+Подбор числа чанков (один прогон): 1 -> 6,9 с, 2 -> 4,0 с, 4 -> 3,1 с, 8 -> 3,7 с
+(на 8 растут склейка в pypdf до 0,8 с и конкуренция за CPU). Взято min(4, cpu_count).
+
+Как устроено:
+- core/services/render.py: TagCache, LRU на 4096 ценников, ключ sha256(version + JSON шаблона + JSON товара).
+  Документ рендерит каждый товар один раз, копии берутся из кэша. Статистика: tag_cache.hits / misses.
+- core/services/pdf.py: при > 200 ценников документ режется по листам на min(4, cpu) частей, части печатаются
+  параллельно на нескольких страницах одного браузера (async Playwright в отдельном потоке), склейка pypdf.
+  Браузер один на процесс; html_to_pdf безопасно вызывать из любого потока Django.
+
+Для api: синхронный /api/print/ на 200 ценников (25 листов) занимает около 1,2 с (замер, 2 прогона); 1000 ценников примерно за 3,5 с,
+но это лучше отдавать через /api/print-jobs/ (Celery). Дальше узкое место - сам Chromium и векторные QR
+(около 10 КБ PDF на ценник); следующий шаг - несколько воркеров Celery, у каждого свой браузер.
+- editor ждёт от api: POST /api/templates/preview/ с телом {"template": {черновик шаблона}, "product": "<id>"} -> text/html одного ценника, без сохранения; 400 {"errors": [...]} при невалидном шаблоне. Редактор уже шлёт этот запрос первым; на 404/405 откатывается на PUT + GET /api/templates/{slug}/preview/ (при этом версия шаблона растёт на каждую правку).
+- Горячие клавиши редактора: Ctrl+Z / Ctrl+Y, стрелки 0.5 мм (Shift 5 мм), Ctrl+D, Delete, Alt при перетаскивании отключает направляющие.

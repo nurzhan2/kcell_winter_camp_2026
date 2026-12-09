@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
 from core.models import PrintJob, Product, Template
-from core.serializers import ErrorsSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
+from core.serializers import DraftPreviewSerializer, ErrorsSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
 from core.tasks import build_document, load_items, render_print_job
 
@@ -61,6 +61,13 @@ def exception_handler(exc, ctx):
 
 def html_response(html):
     return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+def product_or_first(pid):
+    p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
+    if p is None:
+        raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
+    return p.data
 
 
 @extend_schema_view(list=extend_schema(summary="Товары", description="Каталог из samples/products.json (manage.py seed). ?search= по названию."))
@@ -135,17 +142,29 @@ class TemplateViewSet(viewsets.ModelViewSet):
         t = ser.save()
         return Response(TemplateSerializer(t).data, status.HTTP_200_OK if old else status.HTTP_201_CREATED)
 
+    @extend_schema(summary="Превью черновика без сохранения",
+                   description="Редактор шлёт текущий JSON шаблона: version не растёт, в БД ничего не пишется. "
+                               "Ошибки: 400 {\"errors\": [\"elements[2] (title): ...\"]}.",
+                   request=DraftPreviewSerializer,
+                   examples=[OpenApiExample("черновик", request_only=True, value={
+                       "template": TPL_EXAMPLE.value, "product": "apple-airpods-5-white"})],
+                   responses={(200, "text/html"): OpenApiTypes.STR, 400: ERRORS, 404: NOT_FOUND})
+    @action(detail=False, methods=["post"], url_path="preview", url_name="draft-preview")
+    def draft_preview(self, request):
+        ser = DraftPreviewSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        tpl = ser.validated_template()
+        return html_response(render.render_document_html(tpl, [(product_or_first(ser.validated_data.get("product")), 1)],
+                                                         cut_marks=False))
+
     @extend_schema(summary="HTML одного ценника", description="Для iframe в редакторе. Без product берётся первый товар.",
                    parameters=[OpenApiParameter("product", str, examples=[OpenApiExample("AirPods", "apple-airpods-5-white")])],
                    responses={(200, "text/html"): OpenApiTypes.STR, 404: NOT_FOUND})
     @action(detail=True)
     def preview(self, request, slug=None):
         t = self.get_object()
-        pid = request.query_params.get("product")
-        p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
-        if p is None:
-            raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
-        return html_response(render.render_document_html(t.as_dict(), [(p.data, 1)], cut_marks=False))
+        p = product_or_first(request.query_params.get("product"))
+        return html_response(render.render_document_html(t.as_dict(), [(p, 1)], cut_marks=False))
 
 
 def prepare(request, limit):

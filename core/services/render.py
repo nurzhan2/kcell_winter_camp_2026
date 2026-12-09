@@ -1,7 +1,11 @@
 import base64
+import hashlib
+import json
 import math
 import mimetypes
 import re
+import threading
+from collections import OrderedDict
 from functools import lru_cache
 from html import escape
 from pathlib import Path
@@ -147,7 +151,57 @@ def _element(el, product):
     return ""
 
 
+class TagCache:
+    """LRU: hash(шаблон с версией, товар) -> HTML ценника. Повторная печать не рендерит заново."""
+
+    def __init__(self, limit=4096):
+        self.limit = limit
+        self.data = OrderedDict()
+        self.lock = threading.Lock()
+        self.hits = self.misses = 0
+
+    @staticmethod
+    def key(template, product):
+        # version входит в JSON шаблона, но явно добавляем: правка без смены JSON всё равно новая версия
+        raw = json.dumps([template.get("version"), template, product], sort_keys=True, ensure_ascii=False, default=str)
+        return hashlib.sha256(raw.encode()).hexdigest()
+
+    def get(self, key):
+        with self.lock:
+            html = self.data.get(key)
+            if html is None:
+                self.misses += 1
+            else:
+                self.hits += 1
+                self.data.move_to_end(key)
+            return html
+
+    def put(self, key, html):
+        with self.lock:
+            self.data[key] = html
+            self.data.move_to_end(key)
+            while len(self.data) > self.limit:
+                self.data.popitem(last=False)
+
+    def clear(self):
+        with self.lock:
+            self.data.clear()
+            self.hits = self.misses = 0
+
+
+tag_cache = TagCache()
+
+
 def render_tag_html(template, product):
+    key = TagCache.key(template, product)
+    html = tag_cache.get(key)
+    if html is None:
+        html = _render_tag(template, product)
+        tag_cache.put(key, html)
+    return html
+
+
+def _render_tag(template, product):
     w, h = to_mm(template["width_mm"]), to_mm(template["height_mm"])
     b = template.get("border") or {}
     style = f"width:{_f(w)}mm;height:{_f(h)}mm;background:{_color(template.get('background'), '#fff')}"
