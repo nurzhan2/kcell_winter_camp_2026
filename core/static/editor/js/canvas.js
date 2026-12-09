@@ -116,7 +116,7 @@
   }
 
   function paint(node, e) {
-    node.className = `el el-${e.type}` + (e.id === ED.sel ? ' sel' : '') + (hasError(e) ? ' bad' : '');
+    node.className = `el el-${e.type}` + (e.id === ED.sel ? ' sel' : '') + (hasError(e) ? ' bad' : '') + (hasWarn(e) ? ' warn' : '');
     const s = node.style;
     s.borderRadius = e.type === 'circle' ? '50%' : (e.radius_mm || 0) * scale + 'px';
     s.background = e.type === 'rect' || e.type === 'circle' ? e.fill || 'transparent' : '';
@@ -137,6 +137,10 @@
       lbl.textContent = e.type === 'qr' ? 'QR' : 'img: ' + (e.src || '');
       lbl.classList.add('ph');
     }
+  }
+
+  function hasWarn(e) {
+    return !!ED.lint && ED.lint.issues.some((i) => i.element_id === e.id && i.level !== 'info');
   }
 
   function hasError(e) {
@@ -301,6 +305,7 @@
   ED.on('template', draw);
   ED.on('select', refresh);
   ED.on('errors', refresh);
+  ED.on('lint', refresh);
   ED.on('product', refresh);
   ED.on('props', refresh); // правка из панели свойств
   ED.on('rebuild', draw); // смена id/размера ценника
