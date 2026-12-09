@@ -13,15 +13,21 @@ window.ED = {
   emit(ev, ...a) { (this.hooks[ev] || []).forEach((f) => f(...a)); },
 };
 
+ED.LOGIN_MSG = 'Сохранять и импортировать шаблоны можно после входа: кнопка «Войти» вверху справа';
+
+ED.csrf = () => (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
+
 ED.api = async function (method, url, body, opts = {}) {
   if (ED.USE_MOCK) return MOCK.request(method, url, body);
-  const init = {method, headers: {}};
+  // Django проверяет CSRF у залогиненного пользователя на любом изменяющем запросе
+  const init = {method, headers: method === 'GET' ? {} : {'X-CSRFToken': ED.csrf()}};
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
   const r = await fetch(url, init);
   if (!r.ok) {
     let data = null;
     try { data = await r.json(); } catch (e) { /* не json */ }
+    if (r.status === 401 || r.status === 403) data = {errors: [ED.LOGIN_MSG]};
     throw {status: r.status, data};
   }
   if (opts.blob) return r.blob();

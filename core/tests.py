@@ -1,13 +1,15 @@
+import base64
 import io
 import json
 import tempfile
 import uuid
 from unittest.mock import patch
 
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import override_settings
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from core.models import PrintJob, Product, Template
 from core.services.layout import Layout
@@ -37,6 +39,8 @@ class ServiceMocks(APITestCase):
             self.m[name.split(".")[1]] = p.start()
             self.addCleanup(p.stop)
         self.m["to_mm"].side_effect = float
+        self.user = User.objects.create_user("editor", password="pw")
+        self.client.force_login(self.user)
 
     def make_tpl(self, **kw):
         r = self.client.post("/api/templates/", {**TPL, **kw}, format="json")
@@ -289,6 +293,7 @@ class PrintJobTests(ServiceMocks):
     def test_jobs_list_no_n_plus_one(self):
         for _ in range(3):
             self.post_job(copies=5)
+        self.client.logout()  # без запросов сессии и пользователя
         with self.assertNumQueries(2):  # count + выборка с select_related
             r = self.client.get("/api/print-jobs/", {"status": "done"})
         self.assertEqual(r.json()["count"], 3)
@@ -340,3 +345,86 @@ class RealRenderTests(APITestCase):
         self.assertEqual(r["Content-Type"], "application/pdf")
         self.assertTrue(r.content.startswith(b"%PDF"))
         self.assertEqual(len(PdfReader(io.BytesIO(r.content)).pages), int(r["X-Pages"]))
+
+
+class AuthTests(ServiceMocks):
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+        self.client.logout()
+
+    def test_anon_reads_previews_prints(self):
+        self.assertEqual(self.client.get("/api/templates/").status_code, 200)
+        self.assertEqual(self.client.get("/api/templates/test-tag/").status_code, 200)
+        self.assertEqual(self.client.get("/api/templates/test-tag/preview/").status_code, 200)
+        self.assertEqual(self.client.post("/api/templates/preview/", {"template": TPL}, format="json").status_code, 200)
+        body = {"template": "test-tag", "items": [{"product": "apple-airpods-5-white"}]}
+        self.assertEqual(self.client.post("/api/print/", body, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/print/preview/", body, format="json").status_code, 200)
+
+    def test_anon_cannot_write(self):
+        f = SimpleUploadedFile("t.json", json.dumps({**TPL, "slug": "x"}).encode())
+        for r in [
+            self.client.post("/api/templates/", {**TPL, "slug": "x"}, format="json"),
+            self.client.put("/api/templates/test-tag/", TPL, format="json"),
+            self.client.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json"),
+            self.client.delete("/api/templates/test-tag/"),
+            self.client.post("/api/templates/import/", {"file": f}),
+        ]:
+            self.assertEqual(r.status_code, 403)
+            self.assertNotIn("WWW-Authenticate", r)  # без окна Basic в браузере
+        self.assertEqual(Template.objects.get(slug="test-tag").version, 1)
+        self.assertFalse(Template.objects.filter(slug="x").exists())
+
+    def test_session_write_needs_csrf(self):
+        c = APIClient(enforce_csrf_checks=True)
+        c.force_login(self.user)
+        self.assertEqual(c.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json").status_code, 403)
+        c.get("/editor/")  # ставит csrftoken
+        token = c.cookies["csrftoken"].value
+        r = c.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json", HTTP_X_CSRFTOKEN=token)
+        self.assertEqual((r.status_code, r.json()["version"]), (200, 2))
+        # печать залогиненным тоже идёт с токеном (так шлют editor и mobile)
+        body = {"template": "test-tag", "items": [{"product": "apple-airpods-5-white"}]}
+        self.assertEqual(c.post("/api/print/", body, format="json", HTTP_X_CSRFTOKEN=token).status_code, 200)
+
+    def test_basic_auth_for_curl(self):
+        r = self.client.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json",
+                              HTTP_AUTHORIZATION="Basic " + base64.b64encode(b"editor:pw").decode())
+        self.assertEqual(r.status_code, 200)
+
+
+class LoginPageTests(APITestCase):
+    def setUp(self):
+        User.objects.create_user("demo", password="secret")
+
+    def test_login_logout_flow(self):
+        self.assertContains(self.client.get("/login/"), "Вход в")
+        self.assertContains(self.client.get("/editor/"), 'id="btn-login"')
+        self.assertContains(self.client.get("/editor/"), "window.ED_AUTH = false")
+        r = self.client.post("/login/", {"username": "demo", "password": "nope"})
+        self.assertContains(r, "Неверный логин или пароль")
+        r = self.client.post("/login/", {"username": "demo", "password": "secret", "next": "/editor/"})
+        self.assertRedirects(r, "/editor/", fetch_redirect_response=False)
+        page = self.client.get("/editor/")
+        self.assertContains(page, "window.ED_AUTH = true")
+        self.assertContains(page, "Выйти")
+        self.assertNotContains(page, 'id="btn-login"')
+        self.assertRedirects(self.client.post("/logout/"), "/", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/editor/"), "window.ED_AUTH = false")
+
+
+class DemoUserTests(APITestCase):
+    def test_requires_env(self):
+        with patch.dict("os.environ", {"DEMO_USER": "", "DEMO_PASSWORD": ""}):
+            with self.assertRaises(CommandError):
+                call_command("create_demo_user", stdout=io.StringIO())
+
+    def test_creates_and_updates(self):
+        with patch.dict("os.environ", {"DEMO_USER": "salon", "DEMO_PASSWORD": "one"}):
+            call_command("create_demo_user", stdout=io.StringIO())
+        with patch.dict("os.environ", {"DEMO_USER": "salon", "DEMO_PASSWORD": "two"}):
+            call_command("create_demo_user", stdout=io.StringIO())
+        u = User.objects.get(username="salon")
+        self.assertTrue(u.check_password("two"))
+        self.assertFalse(u.is_staff)

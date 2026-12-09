@@ -14,7 +14,15 @@
   <button class="btn primary" id="btn-save">Сохранить</button>
   <label class="chk"><input type="checkbox" id="mock-toggle"> Мок-данные</label>
   <span class="status" id="status"></span>
+  {% if user.is_authenticated %}
+  <form class="auth" method="post" action="{% url 'logout' %}">
+    {% csrf_token %}<span class="user">{{ user.username }}</span><button class="btn" type="submit">Выйти</button>
+  </form>
+  {% else %}
+  <a class="btn primary" id="btn-login" href="{% url 'login' %}?next=/editor/">Войти</a>
+  {% endif %}
 </header>
+<script>window.ED_AUTH = {{ user.is_authenticated|yesno:"true,false" }};</script>
 
 <main class="app">
   <aside class="col list">

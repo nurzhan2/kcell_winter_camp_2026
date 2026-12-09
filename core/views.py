@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema,
                                    extend_schema_view, inline_serializer)
-from rest_framework import filters, mixins, serializers, status, viewsets
+from rest_framework import filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
@@ -108,6 +108,13 @@ class TemplateViewSet(viewsets.ModelViewSet):
     queryset = Template.objects.all()
     serializer_class = TemplateSerializer
     lookup_field = "slug"
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get_permissions(self):
+        # превью черновика ничего не пишет: доступно всем, как и чтение
+        if self.action == "draft_preview":
+            return [permissions.AllowAny()]
+        return super().get_permissions()
 
     def create(self, request, *args, **kwargs):
         ser = TemplateSerializer(data=request.data)

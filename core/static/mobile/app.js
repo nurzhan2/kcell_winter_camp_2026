@@ -24,7 +24,9 @@
 
   async function api(path, opts = {}) {
     if (window.USE_MOCK) return window.mockApi(path, opts);
-    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
+    // csrftoken нужен Django, если пользователь залогинен (общая сессия с редактором)
+    const csrf = (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
+    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, ...opts.headers } });
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status, body: await r.json().catch(() => ({})) });
     return r.json();
   }

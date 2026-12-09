@@ -14,6 +14,9 @@ button,input,select{font:inherit;color:inherit}
 .status{font-size:12px;color:var(--muted)}
 .status.ok{color:var(--ok)}
 .status.err{color:var(--err)}
+.auth{display:flex;align-items:center;gap:10px}
+.auth .user{font-size:13px;color:var(--muted)}
+#btn-login{text-decoration:none;color:inherit}
 
 .app{flex:1;min-height:0;display:grid;grid-template-columns:240px 1fr 300px}
 .col{min-height:0;overflow:auto;padding:12px}
