@@ -49,3 +49,15 @@ button,input,select{font:inherit;color:inherit}
 .lbl{display:flex;width:100%;height:100%;pointer-events:none;user-select:none;overflow:hidden}
 .lbl.txt{flex-direction:column;line-height:1.1;white-space:pre-wrap}
 .lbl.ph{align-items:center;justify-content:center;font-size:11px;color:#555;background:repeating-linear-gradient(45deg,#eee,#eee 4px,#ddd 4px,#ddd 8px)}
+
+.props h3{margin:14px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent2)}
+.props h3:first-child{margin-top:0}
+.field{display:grid;gap:3px;margin-bottom:8px}
+.field span{font-size:11px;color:var(--muted)}
+.field input,.field select,.preview-box select,.copies input{width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.field input[type=color]{padding:0;height:30px}
+.field input:focus,.field select:focus{outline:none;border-color:var(--accent)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:flex;gap:4px;margin-bottom:8px}
+.errs{background:rgba(244,63,94,.12);border:1px solid var(--err);border-radius:8px;padding:8px;margin-bottom:10px;font-size:12px;color:#fda4af}
+.errs b{display:block;margin-bottom:4px;color:var(--err)}
