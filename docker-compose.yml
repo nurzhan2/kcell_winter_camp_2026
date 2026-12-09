@@ -1,5 +1,6 @@
 x-app: &app
   build: .
+  image: kcell-tags:latest
   environment:
     PG_DB: app
     PG_USER: app
@@ -19,7 +20,7 @@ services:
   web:
     <<: *app
     command: sh -c "python manage.py migrate --noinput && python manage.py seed && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 3 --timeout 120 --access-logfile -"
-    ports: ["8000:8000"]
+    ports: ["${WEB_PORT:-8080}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 10s
