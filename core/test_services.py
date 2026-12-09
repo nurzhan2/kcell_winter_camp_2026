@@ -551,3 +551,98 @@ class LintTest(SimpleTestCase):
         self.assertNotIn("qr_too_small", codes(r))
         self.assertNotIn("qr_quiet_zone", codes(r))
         self.assertEqual(validate_template(fixed), [])
+
+
+from types import SimpleNamespace  # noqa: E402
+
+from core.services import ai  # noqa: E402
+
+
+def reply(obj, stop="end_turn"):
+    text = obj if isinstance(obj, str) else "```json\n" + __import__("json").dumps(obj, ensure_ascii=False) + "\n```"
+    return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="thinking", thinking=""),
+                                                      SimpleNamespace(type="text", text=text)],
+                           usage=SimpleNamespace(input_tokens=100, output_tokens=50))
+
+
+class FakeClient:
+    """Отдаёт заготовленные ответы по очереди и запоминает запросы."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls.append(copy.deepcopy(kw))
+        return self.replies.pop(0)
+
+
+import copy  # noqa: E402
+
+
+class AITest(SimpleTestCase):
+    def test_status_without_key(self):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(ai.status()["enabled"], False)
+            with self.assertRaises(ai.AIUnavailable):
+                ai.generate_template("ценник")
+
+    def test_clean_on_first_try(self):
+        c = FakeClient(reply(CLEAN))
+        r = ai.generate_template("ценник", client=c)
+        self.assertEqual((r["iterations"], r["lint"]["score"]), (1, 100))
+        self.assertEqual(r["template"], CLEAN)
+        self.assertEqual(c.calls[0]["model"], ai.MODEL)
+        self.assertIn("Бағасы", c.calls[0]["system"])
+        self.assertIn("full-installment", c.calls[0]["system"])
+
+    def test_fix_loop_sends_problems_back(self):
+        bad = clean(qr={"w": 12, "h": 12})
+        broken = copy.deepcopy(CLEAN)
+        broken["elements"][0]["type"] = "star"
+        c = FakeClient(reply("Вот шаблон: не JSON"), reply(broken), reply(bad))
+        r = ai.generate_template("ценник", client=c, max_iter=3)
+        self.assertEqual(r["iterations"], 3)
+        self.assertEqual(len(c.calls), 3)
+        second, third = c.calls[1]["messages"][-1]["content"], c.calls[2]["messages"][-1]["content"]
+        self.assertIn("не разобрать как JSON", second)
+        self.assertIn("неизвестный type", third)
+        self.assertEqual([e["iteration"] for e in r["log"]], [1, 2, 3, "autofix"])
+        self.assertEqual(r["log"][2]["issues"], ["qr_too_small"])
+        # третья попытка с маленьким QR дочинена autofix
+        self.assertEqual(r["lint"]["score"], 100)
+        self.assertEqual(r["template"]["elements"][3]["w"], 15)
+
+    def test_lint_issue_triggers_retry(self):
+        c = FakeClient(reply(clean(kz={"template": "Цена"})), reply(CLEAN))
+        r = ai.generate_template("ценник", client=c)
+        self.assertEqual(r["iterations"], 2)
+        self.assertIn("no_kazakh_text", c.calls[1]["messages"][-1]["content"])
+        self.assertEqual(c.calls[1]["messages"][1]["role"], "assistant")
+
+    def test_gives_up_after_max_iter(self):
+        broken = {"slug": "x"}
+        c = FakeClient(*[reply(broken)] * 3)
+        with self.assertRaises(ai.AIError):
+            ai.generate_template("ценник", client=c)
+        self.assertEqual(len(c.calls), 3)
+
+    def test_refusal(self):
+        with self.assertRaises(ai.AIError):
+            ai.generate_template("ценник", client=FakeClient(reply("", stop="refusal")))
+
+    def test_image_block(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 10
+        c = FakeClient(reply(CLEAN))
+        ai.generate_template(None, png, client=c)
+        block = c.calls[0]["messages"][0]["content"][0]
+        self.assertEqual((block["type"], block["source"]["media_type"]), ("image", "image/png"))
+        pdf = ai._media(b"%PDF-1.7")
+        self.assertEqual(pdf, ("document", "application/pdf"))
+        with self.assertRaises(ValueError):
+            ai._media(b"hello")
+
+    def test_needs_prompt_or_image(self):
+        with self.assertRaises(ValueError):
+            ai.generate_template(None, None, client=FakeClient())

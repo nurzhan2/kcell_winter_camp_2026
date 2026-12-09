@@ -8,3 +8,4 @@ gunicorn>=23
 playwright>=1.48
 segno>=1.6
 pypdf>=5
+anthropic>=0.70
