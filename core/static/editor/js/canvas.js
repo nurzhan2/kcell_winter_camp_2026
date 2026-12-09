@@ -23,6 +23,9 @@
       return b;
     };
     ['text', 'rect', 'circle', 'qr', 'image'].forEach((t) => add('+ ' + t, () => addEl(t)));
+    add('↶', () => ED.undo()).title = 'Отменить (Ctrl+Z)';
+    add('↷', () => ED.redo()).title = 'Повторить (Ctrl+Y)';
+    add('Дубль', dup).title = 'Дублировать (Ctrl+D)';
     add('Удалить', delSel, 'danger');
     const sp = document.createElement('span');
     sp.className = 'grow';

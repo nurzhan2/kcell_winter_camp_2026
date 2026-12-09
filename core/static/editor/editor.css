@@ -73,3 +73,13 @@ button,input,select{font:inherit;color:inherit}
 .guide{position:absolute;pointer-events:none;z-index:50;background:#ff2d95}
 .guide.v{top:0;bottom:0;width:1px}
 .guide.h{left:0;right:0;height:1px}
+
+.side-h{margin:18px 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent2)}
+.layers{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.layers li{display:flex;gap:6px;align-items:center;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);cursor:pointer}
+.layers li.on{border-color:var(--accent);background:rgba(139,92,246,.15)}
+.layers .type{font-size:10px;color:var(--muted);text-transform:uppercase;min-width:40px}
+.layers .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini{background:none;border:1px solid var(--line);border-radius:4px;width:22px;height:22px;padding:0;cursor:pointer;font-size:10px}
+.mini:hover:not(:disabled){border-color:var(--accent)}
+.mini:disabled{opacity:.3;cursor:default}
