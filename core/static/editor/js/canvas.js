@@ -123,6 +123,7 @@
       })
       .resizable({
         edges: {left: true, right: true, top: true, bottom: true},
+        margin: 5,
         listeners: {
           start() { node._raw = {x: e.x, y: e.y, w: e.w, h: e.h}; },
           move(ev) {
