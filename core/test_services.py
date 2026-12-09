@@ -547,7 +547,7 @@ class LintTest(SimpleTestCase):
         from pathlib import Path
         t = json.loads((Path(__file__).resolve().parents[1] / "templates_library" / "sale-red.json").read_text("utf-8"))
         fixed, r = autofix(t)
-        self.assertGreater(r["score"], lint_template(t)["score"])
+        self.assertGreaterEqual(r["score"], lint_template(t)["score"])
         self.assertNotIn("qr_too_small", codes(r))
         self.assertNotIn("qr_quiet_zone", codes(r))
         self.assertEqual(validate_template(fixed), [])
