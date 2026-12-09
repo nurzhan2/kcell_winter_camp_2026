@@ -3,6 +3,7 @@ from django.test import SimpleTestCase
 from core.services.formatting import NNBSP, money, render_template_string, resolve
 from core.services.layout import compute_layout
 from core.services.units import to_mm
+from core.services.validation import validate_template
 
 PRODUCT = {
     "id": "samsung-galaxy-s25-fe-128-white",
@@ -14,6 +15,40 @@ PRODUCT = {
     "tariff": {"minutes_to_other_networks": 120, "internet_gb": 30},
     "qr_data": "https://activ.kz/shop/shorturl/yvFZiX/",
 }
+
+# пример full-installment из agents/CONTRACT.md
+TEMPLATE = {
+    "slug": "full-installment",
+    "name": "Полный: рассрочка + тариф + QR",
+    "version": 1,
+    "width_mm": 85, "height_mm": 67,
+    "background": "#ffffff",
+    "border": {"color": "#b5b5b5", "style": "dashed", "radius_mm": 3},
+    "elements": [
+        {"id": "title", "type": "text", "x": 2, "y": 1.5, "w": 81, "h": 4,
+         "bind": "name", "font_size": 7, "weight": 400, "align": "center", "color": "#111", "fit": "shrink"},
+        {"id": "plate", "type": "rect", "x": 20, "y": 6, "w": 45, "h": 9, "fill": "#8b2fc9", "radius_mm": 1.5},
+        {"id": "installment", "type": "text", "x": 20, "y": 6, "w": 45, "h": 9,
+         "template": "{installment.monthly_payment|money} x {installment.months}",
+         "font_size": 16, "weight": 700, "color": "#fff", "align": "center", "valign": "middle"},
+        {"id": "months", "type": "text", "x": 20, "y": 15.5, "w": 45, "h": 4,
+         "template": "ай / мес", "font_size": 7, "align": "center"},
+        {"id": "price", "type": "text", "x": 5, "y": 48, "w": 25, "h": 5,
+         "template": "{price_with_tariff|money} {currency|symbol}", "font_size": 10, "weight": 700},
+        {"id": "qr", "type": "qr", "x": 62, "y": 24, "w": 17, "h": 17, "bind": "qr_data", "color": "#000"},
+        {"id": "dot", "type": "circle", "x": 0, "y": 0, "w": 4, "h": 4, "fill": "#f26f21"},
+        {"id": "sep", "type": "line", "x": 5, "y": 46, "w": 75, "h": 0, "color": "#ccc"},
+        {"id": "kz", "type": "text", "x": 5, "y": 55, "w": 75, "h": 5,
+         "template": "Барлық бөліп төлеу нұсқалары", "font_size": 6},
+    ],
+}
+
+
+def tpl(**changes):
+    import copy
+    t = copy.deepcopy(TEMPLATE)
+    t.update(changes)
+    return t
 
 
 class UnitsTest(SimpleTestCase):
@@ -88,3 +123,59 @@ class LayoutTest(SimpleTestCase):
             compute_layout(220, 10, 1)
         with self.assertRaises(ValueError):
             compute_layout(50, 290, 1)
+
+
+class ValidationTest(SimpleTestCase):
+    def errs(self, t, **kw):
+        return validate_template(t, **kw)
+
+    def test_valid(self):
+        self.assertEqual(self.errs(TEMPLATE), [])
+        self.assertEqual(self.errs(TEMPLATE, product=PRODUCT), [])
+
+    def test_sizes_in_cm(self):
+        self.assertEqual(self.errs(tpl(width_mm="8.5cm", height_mm="67mm")), [])
+
+    def test_required(self):
+        e = self.errs({"elements": []})
+        self.assertTrue(any("slug" in x for x in e))
+        self.assertTrue(any("width_mm" in x for x in e))
+        self.assertEqual(self.errs([]), ["шаблон должен быть JSON-объектом"])
+
+    def test_out_of_bounds(self):
+        t = tpl()
+        t["elements"][0]["w"] = 90
+        e = self.errs(t)
+        self.assertEqual(len(e), 1)
+        self.assertIn("title", e[0])
+        self.assertIn("границы", e[0])
+
+    def test_unknown_type(self):
+        t = tpl(elements=[{"id": "a", "type": "video", "x": 0, "y": 0, "w": 1, "h": 1}])
+        self.assertIn("type", self.errs(t)[0])
+
+    def test_bad_bind(self):
+        t = tpl()
+        t["elements"][0]["bind"] = "brand.name"
+        self.assertIn("brand.name", self.errs(t)[0])
+
+    def test_bad_placeholder_and_filter(self):
+        t = tpl()
+        t["elements"][4]["template"] = "{price|money} {currency|bold}"
+        e = self.errs(t)
+        self.assertEqual(len(e), 2)
+        self.assertIn("price", e[0])
+        self.assertIn("bold", e[1])
+
+    def test_text_needs_source(self):
+        t = tpl(elements=[{"id": "a", "type": "text", "x": 0, "y": 0, "w": 1, "h": 1}])
+        self.assertIn("bind или template", self.errs(t)[0])
+
+    def test_duplicate_id(self):
+        t = tpl()
+        t["elements"][1]["id"] = "title"
+        self.assertTrue(any("повторяется" in x for x in self.errs(t)))
+
+    def test_too_big_for_a4(self):
+        e = self.errs(tpl(width_mm=250, elements=[]))
+        self.assertIn("не помещается", e[0])
