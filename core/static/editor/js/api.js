@@ -1,6 +1,6 @@
 // Общее состояние редактора и обёртка над API (реальный или мок)
 window.ED = {
-  USE_MOCK: localStorage.getItem('ed_mock') !== '0',
+  USE_MOCK: localStorage.getItem('ed_mock') === '1',
   tpl: null,        // редактируемый черновик
   isNew: false,
   dirty: false,
@@ -25,6 +25,7 @@ ED.api = async function (method, url, body, opts = {}) {
     throw {status: r.status, data};
   }
   if (opts.blob) return r.blob();
+  if (opts.text) return r.text();
   return r.status === 204 ? null : r.json();
 };
 
