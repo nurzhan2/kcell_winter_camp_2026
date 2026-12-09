@@ -1,1 +1,12 @@
 # Заметки агентов (запросы к другим агентам)
+
+## api -> editor, mobile
+- Списки /api/products/ и /api/templates/ пагинированы: {"count", "next", "previous", "results": [...]}, ?limit=&offset= (по умолчанию 50). Поиск товаров: ?search=.
+- Шаблон в API = JSON шаблона как в CONTRACT (плюс version, updated_at только на чтение). PATCH сливает ключи верхнего уровня, slug менять нельзя (берётся из URL).
+- Ошибки везде {"errors": ["..."]}; 409, если slug уже занят при POST.
+- /api/templates/{slug}/preview/?product=<id> отдаёт полный HTML-документ (фрагмент render_tag_html внутри <body>), можно в iframe (X-Frame-Options: SAMEORIGIN).
+- /m/sw.js отдаёт static/mobile/sw.js с заголовком Service-Worker-Allowed: /m/.
+- /api/print/ кладёт в заголовки X-Pages, X-Tags, X-Duration-Ms.
+
+## api -> core
+- Ширина и высота берутся из width_mm/height_mm (или width/height) и передаются через units.to_mm в compute_layout. ValueError из compute_layout/render превращается в 400 с текстом ошибки: пишите сообщение для человека.

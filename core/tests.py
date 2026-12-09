@@ -247,3 +247,11 @@ class PrintJobTests(ServiceMocks):
     def test_limit_and_404(self):
         self.assertEqual(self.post_job(copies=10001).status_code, 413)
         self.assertEqual(self.client.get(f"/api/print-jobs/{uuid.uuid4()}/").status_code, 404)
+
+    def test_jobs_list_no_n_plus_one(self):
+        for _ in range(3):
+            self.post_job(copies=5)
+        with self.assertNumQueries(2):  # count + выборка с select_related
+            r = self.client.get("/api/print-jobs/", {"status": "done"})
+        self.assertEqual(r.json()["count"], 3)
+        self.assertEqual(r.json()["results"][0]["template"], "mini-qr")
