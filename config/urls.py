@@ -1,5 +1,9 @@
+import os
+
+from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
+from django.views.static import serve
 from django.views.generic import TemplateView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
@@ -24,3 +28,7 @@ urlpatterns = [
     path("m/", TemplateView.as_view(template_name="mobile/index.html"), name="mobile"),
     path("", TemplateView.as_view(template_name="core/landing.html"), name="landing"),
 ]
+
+# gunicorn сам статику не отдаёт; для демо в compose хватит django serve (без лишних зависимостей)
+if os.getenv("SERVE_STATIC") == "1":
+    urlpatterns.insert(0, re_path(r"^static/(?P<path>.*)$", serve, {"document_root": settings.STATIC_ROOT}))
