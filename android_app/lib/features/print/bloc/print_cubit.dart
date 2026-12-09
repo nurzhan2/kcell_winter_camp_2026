@@ -1,10 +1,14 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../data/api.dart';
 import '../../../data/models.dart';
 import '../../../data/store.dart';
 import '../../products/bloc/products_cubit.dart' show Load;
+
+/// Шаблон, выбранный на главной в ленте «Продолжить».
+final preferredTemplate = ValueNotifier<String?>(null);
 
 const pages = {
   'A4': (210.0, 297.0),
@@ -85,9 +89,9 @@ class PrintCubit extends Cubit<PrintState> {
       final list = await api.templates();
       final keep = list.any((t) => t.slug == state.slug);
       // по умолчанию полный ценник с рассрочкой, если он есть
+      final want = preferredTemplate.value ?? 'full-installment';
       final def =
-          list.where((t) => t.slug == 'full-installment').firstOrNull ??
-          list.firstOrNull;
+          list.where((t) => t.slug == want).firstOrNull ?? list.firstOrNull;
       emit(
         state.copy(
           load: Load.ready,

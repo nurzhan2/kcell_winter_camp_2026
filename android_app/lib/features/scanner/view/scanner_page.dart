@@ -51,7 +51,7 @@ class _ScannerViewState extends State<ScannerView> {
   }
 
   // камера работает только на своей вкладке
-  void _onTab() => tab.value == 0 ? _cam.start() : _cam.stop();
+  void _onTab() => tab.value == Tabs.scan ? _cam.start() : _cam.stop();
 
   void _onDetect(BarcodeCapture cap) {
     final code = cap.barcodes.firstOrNull?.rawValue;

@@ -15,17 +15,22 @@ import '../bloc/products_cubit.dart';
 import '../bloc/selection_cubit.dart';
 
 class ProductsPage extends StatelessWidget {
-  const ProductsPage({super.key});
+  const ProductsPage({super.key, this.staleOnly = false});
+
+  /// Открыть сразу с фильтром «Только устаревшие» (ссылка с главной).
+  final bool staleOnly;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (c) => ProductsCubit(c.read<Api>())..load(),
-    child: const ProductsView(),
+    create: (c) => ProductsCubit(c.read<Api>())..load(staleOnly: staleOnly),
+    child: ProductsView(staleOnly: staleOnly),
   );
 }
 
 class ProductsView extends StatefulWidget {
-  const ProductsView({super.key});
+  const ProductsView({super.key, this.staleOnly = false});
+
+  final bool staleOnly;
 
   @override
   State<ProductsView> createState() => _ProductsViewState();
@@ -41,10 +46,21 @@ class _ProductsViewState extends State<ProductsView> {
     tab.addListener(_onTab);
   }
 
+  // вкладка живёт в IndexedStack: переход с главной меняет только параметр
+  @override
+  void didUpdateWidget(ProductsView old) {
+    super.didUpdateWidget(old);
+    final c = context.read<ProductsCubit>();
+    if (widget.staleOnly != old.staleOnly &&
+        widget.staleOnly != c.state.staleOnly) {
+      c.load(staleOnly: widget.staleOnly);
+    }
+  }
+
   // после смены сервера в настройках список мог остаться в ошибке
   void _onTab() {
     final c = context.read<ProductsCubit>();
-    if (tab.value == 1 && c.state.load == Load.error) c.load();
+    if (tab.value == Tabs.products && c.state.load == Load.error) c.load();
   }
 
   @override

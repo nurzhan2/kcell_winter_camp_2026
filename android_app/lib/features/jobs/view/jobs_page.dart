@@ -44,7 +44,7 @@ class _JobsViewState extends State<JobsView> {
 
   // вкладка живёт в IndexedStack: обновляем при каждом заходе
   void _onTab() {
-    if (tab.value == 2) context.read<JobsCubit>().load();
+    if (tab.value == Tabs.jobs) context.read<JobsCubit>().load();
   }
 
   @override

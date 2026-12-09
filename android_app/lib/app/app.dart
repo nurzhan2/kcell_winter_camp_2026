@@ -36,6 +36,7 @@ class _AppState extends State<App> {
           debugShowCheckedModeBanner: false,
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
+          themeMode: ThemeMode.dark, // HERO.md: всё приложение в тёмной теме
           routerConfig: router,
         ),
       ),

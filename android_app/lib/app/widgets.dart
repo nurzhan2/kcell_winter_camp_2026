@@ -227,3 +227,39 @@ void snack(
       ),
     );
 }
+
+/// Появление элемента списка: сдвиг + прозрачность, с задержкой по индексу.
+/// При отключённых анимациях показывается сразу.
+class Appear extends StatelessWidget {
+  const Appear({
+    super.key,
+    required this.index,
+    required this.child,
+    this.axis = Axis.vertical,
+  });
+
+  final int index;
+  final Widget child;
+  final Axis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final ms = 220 + (index.clamp(0, 8) * 40);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: ms),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (_, v, c) => Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: axis == Axis.vertical
+              ? Offset(0, (1 - v) * 16)
+              : Offset((1 - v) * 24, 0),
+          child: c,
+        ),
+      ),
+    );
+  }
+}
