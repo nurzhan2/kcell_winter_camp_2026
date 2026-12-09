@@ -384,3 +384,265 @@ class PdfChunksTest(SimpleTestCase):
         with mock.patch.object(pdfmod, "_render_parallel") as par:
             html_to_pdf(render_document_html(TEMPLATE, self.items(10)))
         par.assert_not_called()
+
+
+from core.services.lint import apply_fixes, autofix, contrast, lint_template  # noqa: E402
+
+# чистый ценник 60x40: lint не должен найти ничего
+CLEAN = {
+    "slug": "clean", "name": "Чистый", "width_mm": 60, "height_mm": 40, "background": "#ffffff",
+    "elements": [
+        {"id": "title", "type": "text", "x": 3, "y": 3, "w": 35, "h": 9, "bind": "name",
+         "font_size": 8, "color": "#111111", "fit": "shrink"},
+        {"id": "kz", "type": "text", "x": 3, "y": 13, "w": 35, "h": 4, "template": "Бағасы / Цена",
+         "font_size": 7, "color": "#111111"},
+        {"id": "price", "type": "text", "x": 3, "y": 20, "w": 35, "h": 12,
+         "template": "{price_with_tariff|money} {currency|symbol}", "font_size": 16, "weight": 700,
+         "color": "#111111", "fit": "shrink"},
+        {"id": "qr", "type": "qr", "x": 41, "y": 3, "w": 16, "h": 16, "bind": "qr_data"},
+    ],
+}
+
+
+def clean(**el_changes):
+    import copy
+    t = copy.deepcopy(CLEAN)
+    for eid, ch in el_changes.items():
+        next(e for e in t["elements"] if e["id"] == eid).update(ch)
+    return t
+
+
+def codes(result):
+    return [i["code"] for i in result["issues"]]
+
+
+class LintTest(SimpleTestCase):
+    def test_clean_template_scores_100(self):
+        r = lint_template(CLEAN)
+        self.assertEqual(r["issues"], [])
+        self.assertEqual((r["score"], r["grade"]), (100, "A"))
+
+    def test_qr_too_small_and_fix(self):
+        t = clean(qr={"w": 12, "h": 12})
+        r = lint_template(t)
+        issue = next(i for i in r["issues"] if i["code"] == "qr_too_small")
+        self.assertEqual(issue["level"], "error")
+        self.assertIn("12 мм", issue["message"])
+        self.assertEqual((issue["fix"]["w"], issue["fix"]["h"]), (15, 15))
+        self.assertNotIn("qr_too_small", codes(lint_template(apply_fixes(t, r["issues"]))))
+
+    def test_qr_quiet_zone_neighbour(self):
+        r = lint_template(clean(title={"w": 38.5}))  # до QR 0.5 мм
+        self.assertIn("qr_quiet_zone", codes(r))
+
+    def test_qr_quiet_zone_plate_flush_fix_grows_plate(self):
+        t = clean()
+        t["background"] = "#e0245e"
+        t["elements"].insert(3, {"id": "plate", "type": "rect", "x": 41, "y": 3, "w": 16, "h": 16, "fill": "#ffffff"})
+        for e in t["elements"][:3]:
+            e["color"] = "#ffffff"
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "qr_quiet_zone")
+        self.assertEqual(issue["fix"]["element_id"], "plate")
+        self.assertEqual(issue["fix"]["w"], 18)
+        self.assertNotIn("qr_quiet_zone", codes(lint_template(apply_fixes(t, [issue]))))
+
+    def test_qr_on_dark_background(self):
+        t = clean()
+        t["background"] = "#111111"
+        r = lint_template(t)
+        self.assertTrue(any(i["code"] == "qr_quiet_zone" and i["level"] == "error" for i in r["issues"]))
+
+    def test_price_font_small(self):
+        t = clean(price={"font_size": 8, "fit": None})
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "price_font_small")
+        self.assertEqual(issue["fix"]["font_size"], 10)
+
+    def test_old_price_is_not_price(self):
+        t = clean(price={"font_size": 8, "fit": None, "decoration": "line-through"})
+        self.assertNotIn("price_font_small", codes(lint_template(t)))
+
+    def test_text_font_small(self):
+        r = lint_template(clean(kz={"font_size": 4}))
+        issue = next(i for i in r["issues"] if i["code"] == "text_font_small")
+        self.assertEqual((issue["level"], issue["fix"]["font_size"]), ("warning", 6))
+
+    def test_low_contrast_and_fix(self):
+        t = clean(kz={"color": "#bbbbbb"})
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "low_contrast")
+        self.assertEqual(issue["fix"]["color"], "#000000")
+        self.assertNotIn("low_contrast", codes(lint_template(apply_fixes(t, [issue]))))
+
+    def test_contrast_uses_plate_under_text(self):
+        t = clean(kz={"color": "#ffffff"})
+        t["elements"].insert(1, {"id": "bar", "type": "rect", "x": 3, "y": 13, "w": 35, "h": 4, "fill": "#8b2fc9"})
+        self.assertNotIn("low_contrast", codes(lint_template(t)))
+
+    def test_large_text_lower_threshold(self):
+        self.assertAlmostEqual(contrast((0, 0, 0), (255, 255, 255)), 21, places=1)
+        t = clean(price={"color": "#888888"})  # 3.5:1, цена 16pt bold = крупный текст
+        self.assertNotIn("low_contrast", codes(lint_template(t)))
+        self.assertIn("low_contrast", codes(lint_template(clean(kz={"color": "#888888"}))))
+
+    def test_overlap_text_qr_and_fix(self):
+        t = clean(title={"w": 45})
+        r = lint_template(t)
+        issue = next(i for i in r["issues"] if i["code"] == "overlap")
+        self.assertEqual(issue["level"], "error")
+        self.assertEqual(issue["fix"]["element_id"], "title")
+        self.assertEqual(issue["fix"]["w"], 37)
+        self.assertNotIn("overlap", codes(lint_template(apply_fixes(t, r["issues"]))))
+
+    def test_overlap_text_text_warning(self):
+        r = lint_template(clean(kz={"y": 10}))
+        self.assertTrue(any(i["code"] == "overlap" and i["level"] == "warning" for i in r["issues"]))
+
+    def test_out_of_bounds_fix_clamps(self):
+        t = clean(price={"x": 30})
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "out_of_bounds")
+        self.assertEqual(issue["fix"]["x"], 25)
+
+    def test_cut_margin_insets(self):
+        t = clean(title={"x": 0.5, "y": 0.5, "w": 37.5})
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "cut_margin")
+        self.assertEqual((issue["fix"]["x"], issue["fix"]["y"], issue["fix"]["w"]), (1.5, 1.5, 36.5))
+
+    def test_rect_on_edge_is_not_cut_margin(self):
+        t = clean()
+        t["elements"].insert(0, {"id": "stripe", "type": "rect", "x": 0, "y": 0, "w": 2, "h": 40, "fill": "#eeeeee"})
+        self.assertEqual(lint_template(t)["issues"], [])
+
+    def test_no_kazakh_text(self):
+        r = lint_template(clean(kz={"template": "Цена"}))
+        issue = next(i for i in r["issues"] if i["code"] == "no_kazakh_text")
+        self.assertEqual(issue["level"], "warning")
+        self.assertIn("государственном языке", issue["message"])
+
+    def test_text_overflow(self):
+        t = clean(kz={"template": "Барлық бөліп төлеу нұсқалары және тарифтер", "h": 3})
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "text_overflow")
+        self.assertEqual(issue["fix"], {"op": "set", "element_id": "kz", "fit": "shrink"})
+        hopeless = clean(kz={"template": "Б" * 300, "fit": "shrink"})
+        self.assertIsNone(next(i for i in lint_template(hopeless)["issues"] if i["code"] == "text_overflow")["fix"])
+
+    def test_uses_given_product(self):
+        long = dict(PRODUCT, name="Очень длинное название товара " * 6)
+        t = clean(title={"fit": None})
+        self.assertNotIn("text_overflow", codes(lint_template(t, PRODUCT)))
+        self.assertIn("text_overflow", codes(lint_template(t, long)))
+
+    def test_score_and_grade(self):
+        r = lint_template(clean(qr={"w": 12, "h": 12}, kz={"template": "Цена"}))
+        self.assertEqual(r["score"], 100 - 15 - 6)
+        self.assertEqual(r["grade"], "B")
+
+    def test_apply_fixes_does_not_mutate_and_skips_unfixable(self):
+        t = clean(qr={"w": 12, "h": 12})
+        issues = lint_template(t)["issues"] + [{"code": "x", "fix": None}, {"code": "y", "fix": {"op": "set", "element_id": "nope", "w": 1}}]
+        fixed = apply_fixes(t, issues)
+        self.assertEqual(t["elements"][3]["w"], 12)
+        self.assertEqual(fixed["elements"][3]["w"], 15)
+
+    def test_autofix_library_sale_red(self):
+        import json
+        from pathlib import Path
+        t = json.loads((Path(__file__).resolve().parents[1] / "templates_library" / "sale-red.json").read_text("utf-8"))
+        fixed, r = autofix(t)
+        self.assertGreater(r["score"], lint_template(t)["score"])
+        self.assertNotIn("qr_too_small", codes(r))
+        self.assertNotIn("qr_quiet_zone", codes(r))
+        self.assertEqual(validate_template(fixed), [])
+
+
+from types import SimpleNamespace  # noqa: E402
+
+from core.services import ai  # noqa: E402
+
+
+def reply(obj, stop="end_turn"):
+    text = obj if isinstance(obj, str) else "```json\n" + __import__("json").dumps(obj, ensure_ascii=False) + "\n```"
+    return SimpleNamespace(stop_reason=stop, content=[SimpleNamespace(type="thinking", thinking=""),
+                                                      SimpleNamespace(type="text", text=text)],
+                           usage=SimpleNamespace(input_tokens=100, output_tokens=50))
+
+
+class FakeClient:
+    """Отдаёт заготовленные ответы по очереди и запоминает запросы."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls.append(copy.deepcopy(kw))
+        return self.replies.pop(0)
+
+
+import copy  # noqa: E402
+
+
+class AITest(SimpleTestCase):
+    def test_status_without_key(self):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            self.assertEqual(ai.status()["enabled"], False)
+            with self.assertRaises(ai.AIUnavailable):
+                ai.generate_template("ценник")
+
+    def test_clean_on_first_try(self):
+        c = FakeClient(reply(CLEAN))
+        r = ai.generate_template("ценник", client=c)
+        self.assertEqual((r["iterations"], r["lint"]["score"]), (1, 100))
+        self.assertEqual(r["template"], CLEAN)
+        self.assertEqual(c.calls[0]["model"], ai.MODEL)
+        self.assertIn("Бағасы", c.calls[0]["system"])
+        self.assertIn("full-installment", c.calls[0]["system"])
+
+    def test_fix_loop_sends_problems_back(self):
+        bad = clean(qr={"w": 12, "h": 12})
+        broken = copy.deepcopy(CLEAN)
+        broken["elements"][0]["type"] = "star"
+        c = FakeClient(reply("Вот шаблон: не JSON"), reply(broken), reply(bad))
+        r = ai.generate_template("ценник", client=c, max_iter=3)
+        self.assertEqual(r["iterations"], 3)
+        self.assertEqual(len(c.calls), 3)
+        second, third = c.calls[1]["messages"][-1]["content"], c.calls[2]["messages"][-1]["content"]
+        self.assertIn("не разобрать как JSON", second)
+        self.assertIn("неизвестный type", third)
+        self.assertEqual([e["iteration"] for e in r["log"]], [1, 2, 3, "autofix"])
+        self.assertEqual(r["log"][2]["issues"], ["qr_too_small"])
+        # третья попытка с маленьким QR дочинена autofix
+        self.assertEqual(r["lint"]["score"], 100)
+        self.assertEqual(r["template"]["elements"][3]["w"], 15)
+
+    def test_lint_issue_triggers_retry(self):
+        c = FakeClient(reply(clean(kz={"template": "Цена"})), reply(CLEAN))
+        r = ai.generate_template("ценник", client=c)
+        self.assertEqual(r["iterations"], 2)
+        self.assertIn("no_kazakh_text", c.calls[1]["messages"][-1]["content"])
+        self.assertEqual(c.calls[1]["messages"][1]["role"], "assistant")
+
+    def test_gives_up_after_max_iter(self):
+        broken = {"slug": "x"}
+        c = FakeClient(*[reply(broken)] * 3)
+        with self.assertRaises(ai.AIError):
+            ai.generate_template("ценник", client=c)
+        self.assertEqual(len(c.calls), 3)
+
+    def test_refusal(self):
+        with self.assertRaises(ai.AIError):
+            ai.generate_template("ценник", client=FakeClient(reply("", stop="refusal")))
+
+    def test_image_block(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 10
+        c = FakeClient(reply(CLEAN))
+        ai.generate_template(None, png, client=c)
+        block = c.calls[0]["messages"][0]["content"][0]
+        self.assertEqual((block["type"], block["source"]["media_type"]), ("image", "image/png"))
+        pdf = ai._media(b"%PDF-1.7")
+        self.assertEqual(pdf, ("document", "application/pdf"))
+        with self.assertRaises(ValueError):
+            ai._media(b"hello")
+
+    def test_needs_prompt_or_image(self):
+        with self.assertRaises(ValueError):
+            ai.generate_template(None, None, client=FakeClient())
