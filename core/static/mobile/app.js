@@ -263,6 +263,15 @@
     }));
   }
 
+  // ---------- офлайн-баннер ----------
+  const netState = () => {
+    $('#offline').hidden = navigator.onLine;
+    document.body.classList.toggle('off', !navigator.onLine);
+  };
+  addEventListener('online', () => { netState(); toast('Сеть появилась'); });
+  addEventListener('offline', netState);
+  netState();
+
   // ---------- старт ----------
   document.querySelectorAll('.nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
   loadData().catch(() => toast('Не удалось загрузить данные')).finally(() => go('scan'));

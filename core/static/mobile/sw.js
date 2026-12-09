@@ -1,4 +1,4 @@
-const V = 'kcell-m-v1';
+const V = 'kcell-m-v2';
 const SHELL = ['/m/', '/static/mobile/app.css', '/static/mobile/app.js', '/static/mobile/mock.js',
   '/static/mobile/offline.html', '/static/mobile/manifest.webmanifest', '/static/mobile/icons/icon-192.png'];
 
