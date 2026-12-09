@@ -224,7 +224,7 @@ class StatsPageTests(APITestCase):
     def test_stale_card(self):
         with patch.object(stats, "stale", return_value={"products": 2, "tags": 9}):
             r = self.client.get("/stats/")
-        self.assertContains(r, "2 товаров с новой ценой")
+        self.assertContains(r, "2 товара с новой ценой")
 
     def test_chart(self):
         from datetime import datetime
@@ -235,3 +235,11 @@ class StatsPageTests(APITestCase):
         self.assertEqual([b["h"] for b in c["bars"]], [0, 100, 200])
         self.assertEqual(c["bars"][2]["y"], 0)
         self.assertEqual(chart([(datetime(2026, 1, 1), 0)])["max"], 0)
+
+
+class PluralTests(APITestCase):
+    def test_ru(self):
+        from ops.views import plural
+        got = [plural(n, "товар", "товара", "товаров") for n in (0, 1, 2, 5, 11, 12, 21, 22, 25, 111)]
+        self.assertEqual(got, ["товаров", "товар", "товара", "товаров", "товаров", "товаров", "товар", "товара",
+                               "товаров", "товаров"])

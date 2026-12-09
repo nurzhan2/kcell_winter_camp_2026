@@ -28,7 +28,9 @@
   ED.save = async function ({quiet} = {}) {
     const t = ED.tpl;
     if (!t) return false;
+    ED.authFail = false;
     if (!ED.USE_MOCK && !window.ED_AUTH) {
+      ED.authFail = true; // печать может продолжить с сохранённой версией
       ED.status(ED.LOGIN_MSG, 'err');
       return false;
     }
@@ -52,6 +54,7 @@
         if (first && !ED.sel) { ED.sel = first.el; ED.emit('select'); }
         ED.status(`Ошибок: ${ED.errors.length}. Они показаны рядом с элементами`, 'err');
       } else if (e.status === 401 || e.status === 403) {
+        ED.authFail = true; // печать может продолжить с сохранённой версией
         ED.status(ED.LOGIN_MSG, 'err');  // сессия истекла
       } else {
         ED.status('Не удалось сохранить: ' + (e.status || e.message), 'err');

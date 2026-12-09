@@ -67,7 +67,7 @@
     note.className = 'muted';
     note.textContent = `Сравнение v${n} → текущая v${cur}. При восстановлении шаблон вернётся к v${n}.`;
     diffBox.appendChild(note);
-    const tpl = Object.entries(d.template || {});
+    const tpl = Object.entries(d.props || d.template || {});
     if (tpl.length) { section('Шаблон'); tpl.forEach(([k, c]) => diffBox.appendChild(changeLine(k, c))); }
     if ((d.added || []).length) { section(`Добавлено после v${n} (при восстановлении пропадёт)`); chips(d.added, 'add'); }
     if ((d.removed || []).length) { section(`Удалено после v${n} (при восстановлении вернётся)`); chips(d.removed, 'del'); }
@@ -136,7 +136,13 @@
       ED.status(`Восстановлена v${picked}, сохранено как v${t.version}`, 'ok');
     } catch (e) {
       const m = e.data && (e.data.detail || (e.data.errors || []).join('; '));
-      diffBox.textContent = 'Не удалось восстановить: ' + (m || e.status || e.message);
+      if (e.status === 403 || e.status === 401) {
+        diffBox.innerHTML = '';
+        const a = document.createElement('a');
+        a.href = '/login/?next=/editor/';
+        a.textContent = 'Войти';
+        diffBox.append('Восстановление доступно только после входа. ', a);
+      } else diffBox.textContent = 'Не удалось восстановить: ' + (m || e.status || e.message);
       restore.disabled = false;
     }
   };

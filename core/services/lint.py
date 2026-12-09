@@ -268,7 +268,10 @@ def lint_template(template, product=None):
         large = eff >= 18 or (eff >= 14 and weight >= 700)
         need = 3 if large else 4.5
         if ratio < need:
-            best = max(((0, 0, 0), (255, 255, 255)), key=lambda c: contrast(c, bg))
+            # из прошедших порог берём ближайший к задуманному цвету: светлый текст остаётся светлым
+            ok = [c for c in ((255, 255, 255), (0, 0, 0)) if contrast(c, bg) >= need]
+            best = min(ok, key=lambda c: contrast(c, fg)) if ok else max(
+                ((0, 0, 0), (255, 255, 255)), key=lambda c: contrast(c, bg))
             issues.append(_issue("warning", "low_contrast", eid,
                                  f"Контраст {_hex(fg)} на {_hex(bg)} = {ratio:.1f}:1, нужно от {need:g}:1 (WCAG): "
                                  f"под лампами магазина текст сольётся", _set(eid, color=_hex(best))))

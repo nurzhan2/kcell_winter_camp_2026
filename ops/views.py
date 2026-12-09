@@ -79,6 +79,12 @@ def chart(hours, w=720, h=200, pad=24):
     return {"w": w, "h": h, "base": h - pad, "max": peak, "bars": bars}
 
 
+def plural(n, one, few, many):
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    return few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
+
+
 def ms(v):
     return None if v is None else round(v * 1000)
 
@@ -97,7 +103,8 @@ def stats_page(request):
         "jobs": stats.jobs_by_status(),
         "p50": ms(r["quantiles"][0.5]), "p95": ms(r["quantiles"][0.95]), "renders": r["count"],
         "queue": stats.queue_depth(), "redis": bool(settings.REDIS_URL),
-        "stale": stats.stale(),
+        "stale": (st := stats.stale()),
+        "stale_word": plural(st["products"], "товар", "товара", "товаров") if st else "",
         "chart": chart(hours), "day_total": sum(n for _, n in hours),
         "top": top,
     })

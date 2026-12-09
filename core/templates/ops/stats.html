@@ -111,7 +111,7 @@ footer code{color:var(--a3)}
       <div class="lbl">Устаревшие ценники</div>
       <div class="num">{% if stale is None %}—{% else %}{{ stale.tags }}{% endif %}</div>
       <div class="sub">
-        {% if stale is None %}появится вместе с /api/products/stale/{% else %}{{ stale.products }} товаров с новой ценой{% endif %}
+        {% if stale is None %}появится вместе с /api/products/stale/{% else %}{{ stale.products }} {{ stale_word }} с новой ценой{% endif %}
       </div>
       <div class="sub">очередь {% if queue is None %}{% if redis %}нет связи с Redis{% else %}— (eager){% endif %}{% else %}{{ queue }}{% endif %}
       </div>
