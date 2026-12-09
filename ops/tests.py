@@ -1,7 +1,13 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
+from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from core.models import Template
+from core.models import PrintJob, Template
+from ops import stats
 from ops.diff import diff_templates
 from ops.models import TemplateVersion
 
@@ -104,3 +110,84 @@ class VersionTests(APITestCase):
         r = self.client.post("/api/templates/mini/versions/3/restore/")
         self.assertEqual(r.json()["version"], 3)
         self.assertEqual(TemplateVersion.objects.count(), 3)
+
+
+def job(t, tags, ms, status="done", **kw):
+    return PrintJob.objects.create(template=t, template_version=t.version, request={}, status=status,
+                                   tags=tags, duration_ms=ms, **kw)
+
+
+class StatsTests(APITestCase):
+    def setUp(self):
+        self.t = Template.objects.create(slug="mini", name="Мини", data=TPL)
+
+    def test_percentile(self):
+        self.assertIsNone(stats.percentile([], 0.5))
+        vals = list(range(1, 101))
+        self.assertEqual(stats.percentile(vals, 0.5), 50)
+        self.assertEqual(stats.percentile(vals, 0.95), 95)
+        self.assertEqual(stats.percentile([7], 0.95), 7)
+
+    def test_numbers(self):
+        job(self.t, 4, 1000)
+        job(self.t, 8, 3000)
+        job(self.t, 100, None, status="queued")
+        job(self.t, 5, 500, status="failed")
+        self.assertEqual(stats.tags_printed(), 12)
+        self.assertEqual(stats.jobs_by_status(), {"queued": 1, "running": 0, "done": 2, "failed": 1})
+        r = stats.render_seconds()
+        self.assertEqual((r["sum"], r["count"]), (4.0, 2))
+        self.assertEqual(r["quantiles"], {0.5: 1.0, 0.95: 3.0})
+        self.assertEqual(stats.top_templates()[0]["tags"], 12)
+        hours = stats.tags_by_hour()
+        self.assertEqual(len(hours), 24)
+        self.assertEqual(hours[-1][1], 12)
+        self.assertEqual(sum(n for _, n in hours), 12)
+
+    def test_old_jobs_outside_window(self):
+        j = job(self.t, 3, 100)
+        PrintJob.objects.filter(pk=j.pk).update(created_at=timezone.now() - timedelta(days=2))
+        self.assertEqual(sum(n for _, n in stats.tags_by_hour()), 0)
+        self.assertEqual(stats.tags_printed(since=timezone.now() - timedelta(days=1)), 0)
+        self.assertEqual(stats.tags_printed(), 3)
+
+
+class MetricsTests(APITestCase):
+    def test_empty(self):
+        r = self.client.get("/metrics")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r["Content-Type"].startswith("text/plain; version=0.0.4"))
+        body = r.content.decode()
+        self.assertIn("pricetags_tags_printed_total 0\n", body)
+        self.assertIn('pricetags_render_seconds{quantile="0.95"} NaN', body)
+        self.assertNotIn("pricetags_queue_depth", body)  # без Redis метрики нет
+
+    def test_values(self):
+        t = Template.objects.create(slug="mini", name="Мини", data=TPL)
+        job(t, 4, 1200)
+        job(t, 6, 800)
+        job(t, 1, None, status="queued")
+        body = self.client.get("/metrics").content.decode()
+        self.assertIn("# TYPE pricetags_tags_printed_total counter", body)
+        self.assertIn("pricetags_tags_printed_total 10\n", body)
+        self.assertIn('pricetags_jobs_total{status="done"} 2\n', body)
+        self.assertIn('pricetags_jobs_total{status="queued"} 1\n', body)
+        self.assertIn('pricetags_jobs_total{status="failed"} 0\n', body)
+        self.assertIn('pricetags_render_seconds{quantile="0.5"} 0.8\n', body)
+        self.assertIn("pricetags_render_seconds_sum 2.0\n", body)
+        self.assertIn("pricetags_render_seconds_count 2\n", body)
+        for line in body.splitlines():  # каждая строка: комментарий или "имя{метки} число"
+            self.assertRegex(line, r'^(# (HELP|TYPE) \w+ .+|\w+(\{[^}]*\})? (NaN|-?[\d.]+))$')
+
+    @override_settings(REDIS_URL="redis://localhost:1/0")
+    def test_queue_depth(self):
+        with patch("redis.Redis.from_url") as m:
+            m.return_value.llen.return_value = 3
+            body = self.client.get("/metrics").content.decode()
+        self.assertIn("pricetags_queue_depth 3\n", body)
+
+    def test_stale(self):
+        with patch.object(stats, "stale", return_value={"products": 2, "tags": 9}):
+            body = self.client.get("/metrics").content.decode()
+        self.assertIn("pricetags_stale_products 2\n", body)
+        self.assertIn("pricetags_stale_tags 9\n", body)
