@@ -4,7 +4,7 @@ from drf_spectacular.extensions import OpenApiSerializerExtension
 from rest_framework import serializers
 
 from core.models import PrintJob, Product, Template
-from core.services import validation
+from core.services import render, validation
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -103,7 +103,7 @@ class PrintItemSerializer(serializers.Serializer):
 class PrintSerializer(serializers.Serializer):
     template = serializers.SlugField()
     items = PrintItemSerializer(many=True, allow_empty=False)
-    page = serializers.ChoiceField(["A4"], default="A4")
+    page = serializers.ChoiceField(list(render.PAGES), default="A4")
     margin_mm = serializers.FloatField(min_value=0, max_value=50, default=8)
     gap_mm = serializers.FloatField(min_value=0, max_value=50, default=2)
     cut_marks = serializers.BooleanField(default=True)

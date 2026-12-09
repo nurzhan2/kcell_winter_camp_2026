@@ -145,8 +145,7 @@ class TemplateViewSet(viewsets.ModelViewSet):
         p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
         if p is None:
             raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
-        tag = render.render_tag_html(t.as_dict(), p.data)
-        return html_response(f'<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">{tag}</body></html>')
+        return html_response(render.render_document_html(t.as_dict(), [(p.data, 1)], cut_marks=False))
 
 
 def prepare(request, limit):

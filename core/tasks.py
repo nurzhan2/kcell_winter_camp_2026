@@ -10,8 +10,6 @@ from core.services import layout, pdf, render, units
 
 log = logging.getLogger("core")
 
-PAGE_SIZES = {"A4": (210, 297)}
-
 
 def load_items(items):
     """[{product, copies}] -> [(product dict, copies)], порядок как в запросе."""
@@ -24,7 +22,7 @@ def load_items(items):
 
 def build_document(tpl, items, req):
     """Возвращает (html, pages, tags). ValueError, если ценник не влезает на лист."""
-    page_w, page_h = PAGE_SIZES[req["page"]]
+    page_w, page_h = render.PAGES[req["page"]]
     tags = sum(c for _, c in items)
     lay = layout.compute_layout(
         units.to_mm(tpl.get("width_mm", tpl.get("width"))),

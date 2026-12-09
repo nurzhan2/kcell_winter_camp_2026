@@ -1,0 +1,23 @@
+{
+  "slug": "sale-red",
+  "name": "Распродажа: красный ценник",
+  "version": 1,
+  "width_mm": 60,
+  "height_mm": 40,
+  "background": "#e0245e",
+  "border": {"color": "#ffffff", "style": "solid", "radius_mm": 2},
+  "elements": [
+    {"id": "sale", "type": "text", "x": 3, "y": 2, "w": 54, "h": 6, "template": "РАСПРОДАЖА",
+     "font_size": 9, "weight": 800, "color": "#ffffff", "align": "left", "valign": "middle"},
+    {"id": "title", "type": "text", "x": 3, "y": 9, "w": 54, "h": 8, "bind": "name",
+     "font_size": 7, "weight": 600, "color": "#ffffff", "align": "left", "valign": "top", "fit": "shrink"},
+    {"id": "old", "type": "text", "x": 3, "y": 19, "w": 30, "h": 5,
+     "template": "{price_without_tariff|money} {currency|symbol}",
+     "font_size": 8, "weight": 400, "color": "#ffd6e3", "align": "left", "valign": "middle", "decoration": "line-through"},
+    {"id": "price", "type": "text", "x": 3, "y": 25, "w": 38, "h": 11,
+     "template": "{price_with_tariff|money} {currency|symbol}",
+     "font_size": 16, "weight": 800, "color": "#ffffff", "align": "left", "valign": "middle", "fit": "shrink"},
+    {"id": "qr-bg", "type": "rect", "x": 43, "y": 19, "w": 15, "h": 15, "fill": "#ffffff", "radius_mm": 1.5},
+    {"id": "qr", "type": "qr", "x": 44, "y": 20, "w": 13, "h": 13, "bind": "qr_data", "color": "#000000"}
+  ]
+}
