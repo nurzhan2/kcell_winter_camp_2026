@@ -1,9 +1,9 @@
-// Мок API по agents/CONTRACT.md. Включён по умолчанию, пока нет бэкенда.
-// Реальный API: /m/?mock=0 (запоминается), мок: /m/?mock=1
+// Мок API по agents/CONTRACT.md. По умолчанию выключен: реальный API.
+// Включить мок: /m/?mock=1 (запоминается), вернуть API: /m/?mock=0
 (function () {
   const q = new URLSearchParams(location.search).get('mock');
   if (q !== null) localStorage.setItem('mock', q);
-  window.USE_MOCK = (localStorage.getItem('mock') ?? '1') === '1';
+  window.USE_MOCK = (localStorage.getItem('mock') ?? '0') === '1';
 
   const P = (id, name, price, pay, months, qr) => ({
     id, name, currency: 'KZT', price_without_tariff: price, price_with_tariff: price + 6,

@@ -29,6 +29,15 @@
     return r.json();
   }
   const list = d => Array.isArray(d) ? d : d.results || [];
+  // API кладёт цены в product.data; разворачиваем в плоский товар
+  const flat = p => ({ ...p, ...(p.data || {}) });
+  // download_url приходит с хостом сервера; на телефоне нужен тот же origin, что у страницы
+  const rel = u => { if (!u) return u; const x = new URL(u, location.href); return x.pathname + x.search; };
+  async function listAll(path) {
+    let d = await api(path), out = list(d);
+    while (d.next) { d = await api(new URL(d.next, location.href).pathname + new URL(d.next, location.href).search); out = out.concat(list(d)); }
+    return out;
+  }
 
   // история заданий: храним id, статус обновляем опросом
   const jobsLog = () => JSON.parse(localStorage.getItem('jobs') || '[]');
@@ -44,7 +53,8 @@
   }
 
   async function loadData() {
-    [state.products, state.templates] = (await Promise.all([api('/api/products/'), api('/api/templates/')])).map(list);
+    [state.products, state.templates] = await Promise.all([listAll('/api/products/'), listAll('/api/templates/')]);
+    state.products = state.products.map(flat);
     state.tpl = state.tpl || (state.templates[0] || {}).slug;
   }
 
@@ -71,7 +81,7 @@
       if (!qr || busy) return;
       busy = true;
       try {
-        const p = await api('/api/products/lookup/?qr=' + encodeURIComponent(qr));
+        const p = flat(await api('/api/products/lookup/?qr=' + encodeURIComponent(qr)));
         navigator.vibrate && navigator.vibrate(60);
         showFound(p);
       } catch (e) {
@@ -209,12 +219,12 @@
     let j;
     try { j = await api(`/api/print-jobs/${id}/`); } catch (_) { j = { status: 'running' }; }
     const log = jobsLog().find(x => x.id === id) || { id };
-    saveJob({ ...log, status: j.status, url: j.download_url, pages: j.pages });
+    saveJob({ ...log, status: j.status, url: rel(j.download_url), pages: j.pages });
     if (state.tab !== 'products' || state.step !== 'gen') return;
     if (DONE.includes(j.status)) {
       status.textContent = `Готово: ${j.tags || ''} ценников, ${j.pages || '?'} стр.`;
       prog.classList.remove('ind'); prog.firstChild.style.width = '100%';
-      return out.replaceChildren(...jobButtons(j.download_url), el('button', { class: 'btn sec', onclick: () => { state.sel = {}; go('products'); } }, 'Новый набор'));
+      return out.replaceChildren(...jobButtons(rel(j.download_url)), el('button', { class: 'btn sec', onclick: () => { state.sel = {}; go('products'); } }, 'Новый набор'));
     }
     if (FAIL.includes(j.status)) {
       status.textContent = 'Ошибка генерации';
@@ -258,7 +268,7 @@
         el('div', { class: 'item' }, el('div', { class: 'info' }, el('b', {}, j.template), el('div', { class: 'mut' }, `${j.tags} ценн. · ${new Date(j.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`)),
           el('span', { class: 'st ' + st }, j.status)),
         st === 'done' && j.url ? el('div', { style: 'margin-top:10px' }, ...jobButtons(j.url)) : null);
-      if (!st) api(`/api/print-jobs/${j.id}/`).then(r => { saveJob({ ...j, status: r.status, url: r.download_url }); if (r.status !== j.status && state.tab === 'jobs') jobsView(); }).catch(() => {});
+      if (!st) api(`/api/print-jobs/${j.id}/`).then(r => { saveJob({ ...j, status: r.status, url: rel(r.download_url) }); if (r.status !== j.status && state.tab === 'jobs') jobsView(); }).catch(() => {});
       return card;
     }));
   }
