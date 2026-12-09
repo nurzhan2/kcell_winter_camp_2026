@@ -4,25 +4,32 @@
   const frame = document.getElementById('preview');
   const note = document.getElementById('preview-note');
   let timer = null;
+  frame.setAttribute('sandbox', ''); // превью только для показа, скрипты и same-origin не нужны
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+  // значения из шаблона (может быть импортирован) приводим к безопасным типам
+  const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const color = (v, d) => (/^#[0-9a-f]{3,8}$/i.test(v || '') ? v : d);
+  const pick = (v, list, d) => (list.includes(v) ? v : d);
 
   // упрощённый рендер для мок-режима; на проде HTML приходит с сервера
   function mockHtml(t, p) {
     const els = t.elements.map((e) => {
-      const g = `left:${e.x}mm;top:${e.y}mm;width:${e.w}mm;height:${e.h}mm;`;
+      const g = `left:${num(e.x)}mm;top:${num(e.y)}mm;width:${num(e.w)}mm;height:${num(e.h)}mm;`;
       if (e.type === 'text') {
         const al = {middle: 'center', bottom: 'flex-end'}[e.valign] || 'flex-start';
-        return `<div style="${g}position:absolute;display:flex;flex-direction:column;justify-content:${al};font-size:${e.font_size || 8}pt;font-weight:${e.weight || 400};color:${e.color || '#111'};text-align:${e.align || 'left'};line-height:1.1;overflow:hidden">${esc(ED.textOf(e, p))}</div>`;
+        return `<div style="${g}position:absolute;display:flex;flex-direction:column;justify-content:${al};font-size:${num(e.font_size, 8)}pt;font-weight:${num(e.weight, 400)};color:${color(e.color, '#111')};text-align:${pick(e.align, ['left', 'center', 'right'], 'left')};line-height:1.1;overflow:hidden">${esc(ED.textOf(e, p))}</div>`;
       }
       if (e.type === 'rect' || e.type === 'circle') {
-        const r = e.type === 'circle' ? '50%' : (e.radius_mm || 0) + 'mm';
-        return `<div style="${g}position:absolute;background:${e.fill || 'none'};border-radius:${r}"></div>`;
+        const r = e.type === 'circle' ? '50%' : num(e.radius_mm) + 'mm';
+        return `<div style="${g}position:absolute;background:${color(e.fill, 'none')};border-radius:${r}"></div>`;
       }
-      return `<div style="${g}position:absolute;background:repeating-linear-gradient(45deg,#eee,#eee 2px,#ddd 2px,#ddd 4px);font:8px sans-serif">${e.type}</div>`;
+      return `<div style="${g}position:absolute;background:repeating-linear-gradient(45deg,#eee,#eee 2px,#ddd 2px,#ddd 4px);font:8px sans-serif">${esc(e.type)}</div>`;
     }).join('');
     const b = t.border || {};
-    return `<!doctype html><meta charset="utf-8"><body style="margin:8px;background:#e5e5ea"><div style="position:relative;width:${t.width_mm}mm;height:${t.height_mm}mm;background:${t.background || '#fff'};outline:1px ${b.style || 'solid'} ${b.color || '#bbb'};font-family:Inter,sans-serif">${els}</div></body>`;
+    const bs = pick(b.style, ['solid', 'dashed', 'dotted'], 'solid');
+    return `<!doctype html><meta charset="utf-8"><body style="margin:8px;background:#e5e5ea"><div style="position:relative;width:${num(t.width_mm)}mm;height:${num(t.height_mm)}mm;background:${color(t.background, '#fff')};outline:1px ${bs} ${color(b.color, '#bbb')};font-family:Inter,sans-serif">${els}</div></body>`;
   }
 
   async function update() {
