@@ -28,6 +28,10 @@
   ED.save = async function ({quiet} = {}) {
     const t = ED.tpl;
     if (!t) return false;
+    if (!ED.USE_MOCK && !window.ED_AUTH) {
+      ED.status(ED.LOGIN_MSG, 'err');
+      return false;
+    }
     try {
       const saved = ED.isNew
         ? await ED.api('POST', '/api/templates/', t)
@@ -47,6 +51,8 @@
         const first = ED.errors.find((m) => m.el);
         if (first && !ED.sel) { ED.sel = first.el; ED.emit('select'); }
         ED.status(`Ошибок: ${ED.errors.length}. Они показаны рядом с элементами`, 'err');
+      } else if (e.status === 401 || e.status === 403) {
+        ED.status(ED.LOGIN_MSG, 'err');  // сессия истекла
       } else {
         ED.status('Не удалось сохранить: ' + (e.status || e.message), 'err');
       }

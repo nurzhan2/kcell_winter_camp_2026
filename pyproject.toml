@@ -1,0 +1,9 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = [".venv", "migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# I001, B904, B905, UP031: замечания в чужих файлах, список в agents/NOTES.md; убрать после правок владельцами
+ignore = ["E501", "B008", "I001", "B904", "B905", "UP031"]

@@ -10,16 +10,25 @@
     draw();
   }
 
+  // при открытии сразу показываем шаблон по умолчанию, чтобы холст и превью не были пустыми
+  async function openDefault() {
+    const want = new URLSearchParams(location.search).get('template') || 'full-installment';
+    const t = items.find((x) => x.slug === want) || items[0];
+    if (t && !ED.tpl) ED.setTemplate(await ED.api('GET', `/api/templates/${t.slug}/`), false);
+  }
+
   function draw() {
     ul.innerHTML = '';
     items.forEach((t) => {
       const li = document.createElement('li');
-      li.className = ED.tpl && ED.tpl.slug === t.slug && !ED.isNew ? 'on' : '';
-      li.innerHTML = '<b></b><small></small>';
-      li.firstChild.textContent = t.name;
-      li.lastChild.textContent = `${t.slug} · ${t.width_mm}×${t.height_mm} мм`;
+      li.className = 'card' + (ED.tpl && ED.tpl.slug === t.slug && !ED.isNew ? ' on' : '');
+      li.innerHTML = '<div class="thumb"><span class="ms">sell</span></div><b></b><small></small>';
+      li.querySelector('b').textContent = t.name;
+      li.querySelector('small').textContent = `${t.width_mm}×${t.height_mm} мм`;
+      li.title = t.slug;
       li.onclick = () => open(t.slug);
       ul.appendChild(li);
+      if (!ED.USE_MOCK) ED.fillThumb(li.querySelector('.thumb'), t);
     });
   }
 
@@ -67,7 +76,8 @@
 
   const mock = document.getElementById('mock-toggle');
   mock.checked = ED.USE_MOCK;
+  document.getElementById('mock-wrap').hidden = !ED.DEBUG;
   mock.onchange = () => { localStorage.setItem('ed_mock', mock.checked ? '1' : '0'); location.reload(); };
 
-  load().catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));
+  load().then(openDefault).catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));
 })();

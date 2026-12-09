@@ -12,18 +12,41 @@
 
   function touch() { ED.dirty = true; ED.emit('change'); }
 
+  const ADD = [
+    ['text', 'title', 'Текст', 'T'],
+    ['rect', 'crop_square', 'Прямоугольник', 'R'],
+    ['circle', 'circle', 'Круг', 'O'],
+    ['qr', 'qr_code_2', 'QR', 'Q'],
+    ['image', 'image', 'Картинка', 'I'],
+  ];
+
+  function tool(label, icon, tip, fn, cls) {
+    const b = document.createElement('button');
+    b.className = 'btn tool ' + (cls || '');
+    b.dataset.tip = tip;
+    b.setAttribute('aria-label', tip);
+    b.innerHTML = '<span class="ms"></span>' + (label ? '<span class="tl"></span>' : '');
+    b.firstChild.textContent = icon;
+    if (label) b.lastChild.textContent = label;
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  }
+
+  function sep() {
+    const s = document.createElement('span');
+    s.className = 'sep';
+    bar.appendChild(s);
+  }
+
   function buildBar() {
     bar.innerHTML = '';
-    const add = (label, fn, cls) => {
-      const b = document.createElement('button');
-      b.className = 'btn ' + (cls || '');
-      b.textContent = label;
-      b.onclick = fn;
-      bar.appendChild(b);
-      return b;
-    };
-    ['text', 'rect', 'circle', 'qr', 'image'].forEach((t) => add('+ ' + t, () => addEl(t)));
-    add('Удалить', delSel, 'danger');
+    ADD.forEach(([t, icon, label, key]) => tool(label, icon, `${label} (${key})`, () => addEl(t)));
+    sep();
+    tool('', 'undo', 'Отменить (Ctrl+Z)', () => ED.undo());
+    tool('', 'redo', 'Повторить (Ctrl+Y)', () => ED.redo());
+    tool('', 'content_copy', 'Дублировать (Ctrl+D)', dup);
+    tool('', 'delete', 'Удалить (Del)', delSel, 'danger');
     const sp = document.createElement('span');
     sp.className = 'grow';
     bar.appendChild(sp);
@@ -69,6 +92,21 @@
     ED.emit('select');
   }
 
+  function dup() {
+    const e = sel();
+    if (!e) return;
+    let id = e.id + '-copy', n = 2;
+    while (ED.tpl.elements.some((o) => o.id === id)) id = `${e.id}-copy${n++}`;
+    const c = {...ED.clone(e), id};
+    c.x = r2(Math.min(e.x + 2, Math.max(ED.tpl.width_mm - e.w, 0)));
+    c.y = r2(Math.min(e.y + 2, Math.max(ED.tpl.height_mm - e.h, 0)));
+    ED.tpl.elements.push(c);
+    ED.sel = id;
+    touch();
+    draw();
+    ED.emit('select');
+  }
+
   function place(node, e) {
     const s = node.style;
     s.left = e.x * scale + 'px';
@@ -78,7 +116,7 @@
   }
 
   function paint(node, e) {
-    node.className = `el el-${e.type}` + (e.id === ED.sel ? ' sel' : '') + (hasError(e) ? ' bad' : '');
+    node.className = `el el-${e.type}` + (e.id === ED.sel ? ' sel' : '') + (hasError(e) ? ' bad' : '') + (hasWarn(e) ? ' warn' : '');
     const s = node.style;
     s.borderRadius = e.type === 'circle' ? '50%' : (e.radius_mm || 0) * scale + 'px';
     s.background = e.type === 'rect' || e.type === 'circle' ? e.fill || 'transparent' : '';
@@ -101,45 +139,107 @@
     }
   }
 
+  function hasWarn(e) {
+    return !!ED.lint && ED.lint.issues.some((i) => i.element_id === e.id && i.level !== 'info');
+  }
+
   function hasError(e) {
     return ED.errors.some((m) => m.el === e.id);
+  }
+
+  const THR = 4; // порог прилипания к направляющим, px
+
+  // линии, к которым можно прилипнуть: края и центр ценника и других элементов
+  function targets(e) {
+    const W = ED.tpl.width_mm, H = ED.tpl.height_mm;
+    const xs = [0, W / 2, W], ys = [0, H / 2, H];
+    ED.tpl.elements.forEach((o) => {
+      if (o === e) return;
+      xs.push(o.x, o.x + o.w / 2, o.x + o.w);
+      ys.push(o.y, o.y + o.h / 2, o.y + o.h);
+    });
+    return {xs, ys};
+  }
+
+  function nearest(points, list) {
+    let best = null;
+    points.forEach((p) => list.forEach((t) => {
+      const d = t - p;
+      if (Math.abs(d) <= THR / scale && (!best || Math.abs(d) < Math.abs(best.d))) best = {d, at: t};
+    }));
+    return best;
+  }
+
+  function showGuides(list) {
+    tag.querySelectorAll('.guide').forEach((g) => g.remove());
+    list.forEach(({axis, at}) => {
+      const g = document.createElement('div');
+      g.className = 'guide ' + axis;
+      g.style[axis === 'v' ? 'left' : 'top'] = at * scale + 'px';
+      tag.appendChild(g);
+    });
+  }
+
+  const hideGuides = () => showGuides([]);
+
+  // одна координата: прилипание к направляющей, иначе к сетке; Alt отключает направляющие
+  function fit(v, list, axis, guides, alt) {
+    const g = alt ? null : nearest([v], list);
+    if (g) { guides.push({axis, at: g.at}); return v + g.d; }
+    return snap(v);
   }
 
   function bindInteract(node, e) {
     interact(node)
       .draggable({
         listeners: {
-          start() { node._raw = {x: e.x, y: e.y}; },
+          start() { node._raw = {x: e.x, y: e.y}; node._t = targets(e); },
           move(ev) {
-            const r = node._raw;
+            const r = node._raw, t = node._t, guides = [];
             r.x += ev.dx / scale;
             r.y += ev.dy / scale;
-            e.x = r2(Math.min(Math.max(snap(r.x), 0), ED.tpl.width_mm - e.w));
-            e.y = r2(Math.min(Math.max(snap(r.y), 0), ED.tpl.height_mm - e.h));
+            let x = snap(r.x), y = snap(r.y);
+            if (!ev.altKey) {
+              const gx = nearest([r.x, r.x + e.w / 2, r.x + e.w], t.xs);
+              const gy = nearest([r.y, r.y + e.h / 2, r.y + e.h], t.ys);
+              if (gx) { x = r.x + gx.d; guides.push({axis: 'v', at: gx.at}); }
+              if (gy) { y = r.y + gy.d; guides.push({axis: 'h', at: gy.at}); }
+            }
+            e.x = r2(Math.min(Math.max(x, 0), ED.tpl.width_mm - e.w));
+            e.y = r2(Math.min(Math.max(y, 0), ED.tpl.height_mm - e.h));
             place(node, e);
+            showGuides(guides);
             touch();
           },
+          end: hideGuides,
         },
       })
       .resizable({
         edges: {left: true, right: true, top: true, bottom: true},
         margin: 5,
         listeners: {
-          start() { node._raw = {x: e.x, y: e.y, w: e.w, h: e.h}; },
+          start() { node._raw = {x: e.x, y: e.y, w: e.w, h: e.h}; node._t = targets(e); },
           move(ev) {
-            const r = node._raw;
+            const r = node._raw, t = node._t, ed = ev.edges, guides = [];
             r.x += ev.deltaRect.left / scale;
             r.y += ev.deltaRect.top / scale;
-            r.w += (ev.deltaRect.width) / scale;
-            r.h += (ev.deltaRect.height) / scale;
-            e.x = r2(snap(r.x));
-            e.y = r2(snap(r.y));
-            e.w = r2(Math.max(snap(r.w), SNAP));
-            e.h = r2(Math.max(snap(r.h), SNAP));
+            r.w += ev.deltaRect.width / scale;
+            r.h += ev.deltaRect.height / scale;
+            let l = e.x, rt = e.x + e.w, tp = e.y, bt = e.y + e.h; // двигаем только тянущиеся края
+            if (ed.left) l = fit(r.x, t.xs, 'v', guides, ev.altKey);
+            if (ed.right) rt = fit(r.x + r.w, t.xs, 'v', guides, ev.altKey);
+            if (ed.top) tp = fit(r.y, t.ys, 'h', guides, ev.altKey);
+            if (ed.bottom) bt = fit(r.y + r.h, t.ys, 'h', guides, ev.altKey);
+            e.w = r2(Math.max(rt - l, SNAP));
+            e.h = r2(Math.max(bt - tp, SNAP));
+            e.x = r2(ed.left ? rt - e.w : l);
+            e.y = r2(ed.top ? bt - e.h : tp);
             place(node, e);
             paint(node, e);
+            showGuides(guides);
             touch();
           },
+          end: hideGuides,
         },
       });
   }
@@ -179,16 +279,33 @@
     });
   }
 
+  // T/R/O/Q/I добавляют элемент
+  document.addEventListener('keydown', (ev) => {
+    if (!ED.tpl || ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+    const hit = ADD.find((a) => a[3].toLowerCase() === ev.key.toLowerCase());
+    if (hit) { ev.preventDefault(); addEl(hit[0]); }
+  });
+
   document.addEventListener('keydown', (ev) => {
     if (!ED.tpl || !ED.sel || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
-    if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); delSel(); }
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    if (ctrl && ev.key.toLowerCase() === 'd') { ev.preventDefault(); dup(); return; }
+    if (ctrl) return;
+    if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); delSel(); return; }
     const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[ev.key];
-    if (d) { ev.preventDefault(); const e = sel(); e.x = r2(e.x + d[0]); e.y = r2(e.y + d[1]); touch(); refresh(); }
+    if (!d) return;
+    ev.preventDefault();
+    const step = ev.shiftKey ? 5 : 0.5, e = sel(), t = ED.tpl;
+    e.x = r2(Math.min(Math.max(e.x + d[0] * step, 0), t.width_mm - e.w));
+    e.y = r2(Math.min(Math.max(e.y + d[1] * step, 0), t.height_mm - e.h));
+    touch();
+    refresh();
   });
 
   ED.on('template', draw);
   ED.on('select', refresh);
   ED.on('errors', refresh);
+  ED.on('lint', refresh);
   ED.on('product', refresh);
   ED.on('props', refresh); // правка из панели свойств
   ED.on('rebuild', draw); // смена id/размера ценника

@@ -24,11 +24,22 @@
 
   async function api(path, opts = {}) {
     if (window.USE_MOCK) return window.mockApi(path, opts);
-    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
+    // csrftoken нужен Django, если пользователь залогинен (общая сессия с редактором)
+    const csrf = (document.cookie.match(/(?:^|; )csrftoken=([^;]+)/) || [])[1] || '';
+    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, ...opts.headers } });
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status, body: await r.json().catch(() => ({})) });
     return r.json();
   }
   const list = d => Array.isArray(d) ? d : d.results || [];
+  // API кладёт цены в product.data; разворачиваем в плоский товар
+  const flat = p => ({ ...p, ...(p.data || {}) });
+  // download_url приходит с хостом сервера; на телефоне нужен тот же origin, что у страницы
+  const rel = u => { if (!u) return u; const x = new URL(u, location.href); return x.pathname + x.search; };
+  async function listAll(path) {
+    let d = await api(path), out = list(d);
+    while (d.next) { d = await api(new URL(d.next, location.href).pathname + new URL(d.next, location.href).search); out = out.concat(list(d)); }
+    return out;
+  }
 
   // история заданий: храним id, статус обновляем опросом
   const jobsLog = () => JSON.parse(localStorage.getItem('jobs') || '[]');
@@ -44,14 +55,15 @@
   }
 
   async function loadData() {
-    [state.products, state.templates] = (await Promise.all([api('/api/products/'), api('/api/templates/')])).map(list);
+    [state.products, state.templates] = await Promise.all([listAll('/api/products/'), listAll('/api/templates/')]);
+    state.products = state.products.map(flat);
     state.tpl = state.tpl || (state.templates[0] || {}).slug;
   }
 
   function go(tab, step = null) {
     stopScan && stopScan(); stopScan = null;
     clearTimeout(pollTimer);
-    state.tab = tab; state.step = step;
+    state.tab = tab; state.step = step; $('#toast').hidden = true;
     document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     ({ scan: scanView, products: productsView, jobs: jobsView })[tab]();
     badge(); scrollTo(0, 0);
@@ -64,14 +76,14 @@
     const cam = el('div', { class: 'cam' });
     const manual = el('input', { type: 'text', placeholder: 'или вставьте ссылку из QR', inputmode: 'url' });
     view.replaceChildren(cam, found,
-      el('div', { class: 'row' }, manual, el('button', { class: 'btn sec', style: 'flex:none;width:110px', onclick: () => lookup(manual.value.trim()) }, 'Найти')));
+      el('div', { class: 'row' }, manual, el('button', { class: 'btn sec', style: 'flex:none;width:110px', onclick: () => lookup(manual.value.trim(), true) }, 'Найти')));
     let busy = false;
 
-    async function lookup(qr) {
-      if (!qr || busy) return;
+    async function lookup(qr, manualInput) {
+      if (!qr || (busy && !manualInput)) return;
       busy = true;
       try {
-        const p = await api('/api/products/lookup/?qr=' + encodeURIComponent(qr));
+        const p = flat(await api('/api/products/lookup/?qr=' + encodeURIComponent(qr)));
         navigator.vibrate && navigator.vibrate(60);
         showFound(p);
       } catch (e) {
@@ -169,6 +181,12 @@
       const w = (t.width_mm || 85) * 3.78, h = (t.height_mm || 67) * 3.78;
       const f = el('iframe', { width: w, height: h, title: t.name, loading: 'lazy' });
       const url = `/api/templates/${t.slug}/preview/?product=${encodeURIComponent(first.id)}`;
+      // preview отдаёт лист A4 с ценником в углу: оставляем только сам ценник
+      f.addEventListener('load', () => {
+        const d = f.contentDocument; if (!d || !d.head) return;
+        d.head.append(Object.assign(d.createElement('style'), { textContent:
+          `body{background:#fff!important}.sheet{width:${t.width_mm}mm!important;height:${t.height_mm}mm!important;margin:0!important;box-shadow:none!important}.slot{left:0!important;top:0!important}.cut{display:none}` }));
+      });
       if (window.USE_MOCK) window.mockApi(url).then(r => f.srcdoc = r.html); else f.src = url;
       pv.append(f);
       requestAnimationFrame(() => {
@@ -209,12 +227,12 @@
     let j;
     try { j = await api(`/api/print-jobs/${id}/`); } catch (_) { j = { status: 'running' }; }
     const log = jobsLog().find(x => x.id === id) || { id };
-    saveJob({ ...log, status: j.status, url: j.download_url, pages: j.pages });
+    saveJob({ ...log, status: j.status, url: rel(j.download_url), pages: j.pages });
     if (state.tab !== 'products' || state.step !== 'gen') return;
     if (DONE.includes(j.status)) {
       status.textContent = `Готово: ${j.tags || ''} ценников, ${j.pages || '?'} стр.`;
       prog.classList.remove('ind'); prog.firstChild.style.width = '100%';
-      return out.replaceChildren(...jobButtons(j.download_url), el('button', { class: 'btn sec', onclick: () => { state.sel = {}; go('products'); } }, 'Новый набор'));
+      return out.replaceChildren(...jobButtons(rel(j.download_url)), el('button', { class: 'btn sec', onclick: () => { state.sel = {}; go('products'); } }, 'Новый набор'));
     }
     if (FAIL.includes(j.status)) {
       status.textContent = 'Ошибка генерации';
@@ -258,7 +276,7 @@
         el('div', { class: 'item' }, el('div', { class: 'info' }, el('b', {}, j.template), el('div', { class: 'mut' }, `${j.tags} ценн. · ${new Date(j.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`)),
           el('span', { class: 'st ' + st }, j.status)),
         st === 'done' && j.url ? el('div', { style: 'margin-top:10px' }, ...jobButtons(j.url)) : null);
-      if (!st) api(`/api/print-jobs/${j.id}/`).then(r => { saveJob({ ...j, status: r.status, url: r.download_url }); if (r.status !== j.status && state.tab === 'jobs') jobsView(); }).catch(() => {});
+      if (!st) api(`/api/print-jobs/${j.id}/`).then(r => { saveJob({ ...j, status: r.status, url: rel(r.download_url) }); if (r.status !== j.status && state.tab === 'jobs') jobsView(); }).catch(() => {});
       return card;
     }));
   }

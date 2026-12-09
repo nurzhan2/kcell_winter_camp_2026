@@ -1,3 +1,5 @@
+import re
+
 from django.core.validators import validate_slug
 from django.core.exceptions import ValidationError as DjangoValidationError
 from drf_spectacular.extensions import OpenApiSerializerExtension
@@ -13,6 +15,49 @@ class ProductSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "currency", "qr_data", "data"]
 
 
+RESERVED_SLUGS = {"preview", "import"}  # заняты маршрутами /api/templates/<action>/
+ELEMENT_ERR = re.compile(r"^элемент (.+?): ")
+
+
+def element_errors(errors, data):
+    """"элемент title: ..." из validation -> "elements[2] (title): ...", чтобы редактор подсветил элемент."""
+    ids = {}
+    for i, el in enumerate(data.get("elements") or [] if isinstance(data, dict) else []):
+        if isinstance(el, dict) and el.get("id"):
+            ids.setdefault(str(el["id"]), i)
+
+    def fix(msg):
+        m = ELEMENT_ERR.match(msg)
+        if not m:
+            return msg
+        eid, rest = m.group(1), msg[m.end():]
+        if eid in ids:
+            return f"elements[{ids[eid]}] ({eid}): {rest}"
+        if eid.startswith("#") and eid[1:].isdigit():
+            return f"elements[{eid[1:]}]: {rest}"
+        return msg
+
+    return [fix(e) for e in errors]
+
+
+def check_template(data):
+    """Валидирует JSON шаблона, 400 {"errors": [...]} если что-то не так."""
+    if not isinstance(data, dict):
+        raise serializers.ValidationError({"errors": ["ожидается JSON-объект шаблона"]})
+    data = {k: v for k, v in data.items() if k not in ("version", "updated_at")}
+    errors = []
+    try:
+        validate_slug(data.get("slug") or "")
+        if data["slug"] in RESERVED_SLUGS:
+            errors.append(f"slug: {data['slug']} зарезервирован")
+    except DjangoValidationError:
+        errors.append("slug: обязателен, только латиница, цифры, - и _")
+    errors += element_errors(validation.validate_template(data), data)
+    if errors:
+        raise serializers.ValidationError({"errors": errors})
+    return data
+
+
 class TemplateSerializer(serializers.Serializer):
     """Тело запроса и ответа = JSON шаблона как есть (см. CONTRACT.md, раздел 1)."""
 
@@ -20,18 +65,7 @@ class TemplateSerializer(serializers.Serializer):
         return {**t.as_dict(), "updated_at": t.updated_at}
 
     def to_internal_value(self, data):
-        if not isinstance(data, dict):
-            raise serializers.ValidationError({"errors": ["ожидается JSON-объект шаблона"]})
-        data = {k: v for k, v in data.items() if k not in ("version", "updated_at")}
-        errors = []
-        try:
-            validate_slug(data.get("slug") or "")
-        except DjangoValidationError:
-            errors.append("slug: обязателен, только латиница, цифры, - и _")
-        errors += validation.validate_template(data)
-        if errors:
-            raise serializers.ValidationError({"errors": errors})
-        return data
+        return check_template(data)
 
     def create(self, data):
         return Template.objects.create(slug=data["slug"], name=data.get("name") or data["slug"], data=data)
@@ -91,6 +125,51 @@ class TemplateSerializerSchema(OpenApiSerializerExtension):
         return TEMPLATE_SCHEMA
 
 
+class DraftPreviewSerializer(serializers.Serializer):
+    template = serializers.JSONField()
+    product = serializers.CharField(required=False)
+
+    def validated_template(self):
+        data = self.validated_data["template"]
+        if isinstance(data, dict):
+            # у черновика из редактора может ещё не быть slug и name
+            data = {**data, "slug": data.get("slug") or "draft", "name": data.get("name") or "Черновик"}
+        return check_template(data)
+
+
+class DraftPreviewSchema(OpenApiSerializerExtension):
+    target_class = "core.serializers.DraftPreviewSerializer"
+
+    def map_serializer(self, auto_schema, direction):
+        return {"type": "object", "required": ["template"], "properties": {
+            "template": TEMPLATE_SCHEMA,
+            "product": {"type": "string", "description": "id товара; без него первый товар"},
+        }}
+
+
+class PricesSerializer(serializers.Serializer):
+    price_with_tariff = serializers.IntegerField(allow_null=True)
+    price_without_tariff = serializers.IntegerField(allow_null=True)
+    installment = serializers.DictField(allow_null=True)
+
+
+class StaleSerializer(serializers.Serializer):
+    product = serializers.CharField()
+    name = serializers.CharField()
+    old = PricesSerializer(help_text="цена на последнем напечатанном ценнике")
+    new = PricesSerializer(help_text="текущая цена товара")
+    changed = serializers.ListField(child=serializers.CharField())
+    copies = serializers.IntegerField(help_text="сколько напечатано в последний раз: столько висит и столько перепечатать")
+    printed_total = serializers.IntegerField(help_text="всего напечатано по old-цене за всё время")
+    printed_at = serializers.DateTimeField()
+    job = serializers.UUIDField()
+    template = serializers.CharField(allow_null=True)
+
+
+class ReprintSerializer(serializers.Serializer):
+    template = serializers.SlugField()
+
+
 class ErrorsSerializer(serializers.Serializer):
     errors = serializers.ListField(child=serializers.CharField())
 
@@ -119,8 +198,8 @@ class PrintJobSerializer(serializers.ModelSerializer):
                   "download_url", "error", "created_at"]
 
     def get_download_url(self, job) -> str | None:
-        if job.status != PrintJob.Status.DONE:
-            return None
+        if job.status != PrintJob.Status.DONE or not job.file:
+            return None  # синхронная печать в историю пишется без файла
         url = f"/api/print-jobs/{job.id}/download/"
         req = self.context.get("request")
         return req.build_absolute_uri(url) if req else url

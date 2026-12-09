@@ -1,5 +1,6 @@
 x-app: &app
   build: .
+  image: kcell-tags:latest
   environment:
     PG_DB: app
     PG_USER: app
@@ -10,6 +11,8 @@ x-app: &app
     DJANGO_DEBUG: "0"
     ALLOWED_HOSTS: "*"
     SERVE_STATIC: "1"
+    DEMO_USER: ${DEMO_USER:-}
+    DEMO_PASSWORD: ${DEMO_PASSWORD:-}
   volumes: [media:/data/media]
   depends_on:
     db: {condition: service_healthy}
@@ -18,8 +21,8 @@ x-app: &app
 services:
   web:
     <<: *app
-    command: sh -c "python manage.py migrate --noinput && python manage.py seed && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 3 --timeout 120 --access-logfile -"
-    ports: ["8000:8000"]
+    command: sh -c "python manage.py migrate --noinput && python manage.py seed && (python manage.py create_demo_user || true) && exec gunicorn config.wsgi -b 0.0.0.0:8000 -w 3 --timeout 120 --access-logfile -"
+    ports: ["${WEB_PORT:-8080}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 10s
@@ -27,7 +30,8 @@ services:
 
   worker:
     <<: *app
-    command: celery -A config worker -l info --concurrency 2
+    # threads, не prefork: pdf.py держит браузер в потоке, который не переживает fork
+    command: celery -A config worker -l info --pool threads --concurrency ${WORKER_CONCURRENCY:-2}
 
   db:
     image: postgres:16
@@ -40,6 +44,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # очередь на диске: после рестарта redis неподтверждённые задания вернутся воркеру (acks_late)
+    command: redis-server --appendonly yes
+    volumes: [redisdata:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -47,4 +54,5 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   media:

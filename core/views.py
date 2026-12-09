@@ -5,20 +5,22 @@ import time
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import connection, transaction
+from django.db.models import Sum
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema,
                                    extend_schema_view, inline_serializer)
-from rest_framework import filters, mixins, serializers, status, viewsets
+from rest_framework import filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import MultiPartParser
+from rest_framework.parsers import BaseParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
+from core import pricing, sync
 from core.models import PrintJob, Product, Template
-from core.serializers import ErrorsSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
+from core.serializers import DraftPreviewSerializer, ErrorsSerializer, ReprintSerializer, StaleSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
 from core.tasks import build_document, load_items, render_print_job
 
@@ -45,7 +47,8 @@ PRINT_ERRORS = {400: ERRORS, 404: NOT_FOUND, 413: TOO_LARGE}
 
 def flatten(detail, prefix=""):
     if isinstance(detail, dict):
-        return [e for k, v in detail.items() for e in flatten(v, f"{prefix}{k}: " if k != "errors" else prefix)]
+        return [e for k, v in detail.items()
+                for e in flatten(v, prefix if k in ("errors", "non_field_errors") else f"{prefix}{k}: ")]
     if isinstance(detail, list):
         return [e for v in detail for e in flatten(v, prefix)]
     return [f"{prefix}{detail}"]
@@ -61,6 +64,20 @@ def exception_handler(exc, ctx):
 
 def html_response(html):
     return HttpResponse(html, content_type="text/html; charset=utf-8")
+
+
+class CSVParser(BaseParser):
+    media_type = "text/csv"
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        return stream.read()  # bytes: кодировку определит sync.decode
+
+
+def product_or_first(pid):
+    p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
+    if p is None:
+        raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
+    return p.data
 
 
 @extend_schema_view(list=extend_schema(summary="Товары", description="Каталог из samples/products.json (manage.py seed). ?search= по названию."))
@@ -81,7 +98,87 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             raise ValidationError({"errors": ["параметр qr обязателен"]})
         # сканер может вернуть ссылку без завершающего слеша
         p = get_object_or_404(Product, qr_data__in=[qr, qr.rstrip("/"), qr.rstrip("/") + "/"])
-        return Response(ProductSerializer(p).data)
+        st = pricing.stale(ids={p.pk})
+        return Response({**ProductSerializer(p).data,
+                         "stale": {"old": st[0]["old"], "new": st[0]["new"]} if st else None})
+
+    @extend_schema(
+        summary="Синхронизация с учётной системой",
+        description="Выгрузка из 1С: JSON-массив товаров, CSV (text/csv) или файл в поле file (.csv/.json). "
+                    "Upsert по id, пустые ячейки CSV не трогают поле, колонки через точку: installment.months. "
+                    "CSV: ; или , кодировка UTF-8 или Windows-1251. При любой ошибке ничего не пишется. Нужен вход.",
+        request={"application/json": {"type": "array", "items": {"type": "object"}},
+                 "text/csv": {"type": "string"},
+                 "multipart/form-data": inline_serializer("ProductSyncFile", {"file": serializers.FileField()})},
+        examples=[OpenApiExample("JSON", request_only=True, media_type="application/json", value=[
+            {"id": "apple-airpods-5-white", "price_with_tariff": 89990, "price_without_tariff": 89990}]),
+                  OpenApiExample("CSV из 1С", request_only=True, media_type="text/csv", value=(
+                      "id;name;price_with_tariff;price_without_tariff;installment.monthly_payment;installment.months\n"
+                      "apple-airpods-5-white;Apple AirPods 5;89 990;89 990;7 499;12"))],
+        responses={200: inline_serializer("ProductSyncResult", {
+            "created": serializers.IntegerField(), "updated": serializers.IntegerField(),
+            "unchanged": serializers.IntegerField(),
+            "price_changed": serializers.ListField(child=serializers.DictField())}),
+            400: ERRORS, 403: OpenApiResponse(description="нужен вход"), 413: TOO_LARGE})
+    @action(detail=False, methods=["post"], parser_classes=[JSONParser, CSVParser, MultiPartParser],
+            permission_classes=[permissions.IsAuthenticated])
+    def sync(self, request):
+        f = request.FILES.get("file")
+        if f is not None:
+            raw = f.read()
+            rows = sync.parse_csv(sync.decode(raw)) if not f.name.lower().endswith(".json") else None
+            if rows is None:
+                try:
+                    rows = json.loads(sync.decode(raw))
+                except json.JSONDecodeError as e:
+                    raise ValidationError({"errors": [f"{f.name}: не JSON ({e})"]})
+        elif isinstance(request.data, bytes):
+            rows = sync.parse_csv(sync.decode(request.data))
+        else:
+            rows = request.data
+        if isinstance(rows, list) and len(rows) > settings.SYNC_LIMIT:
+            return Response({"errors": [f"слишком много строк: {len(rows)}, лимит {settings.SYNC_LIMIT}"]},
+                            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        result, errors = sync.apply(rows)
+        if errors:
+            raise ValidationError({"errors": errors})
+        log.info("products sync created=%s updated=%s price_changed=%s",
+                 result["created"], result["updated"], len(result["price_changed"]))
+        return Response(result)
+
+    @extend_schema(summary="Устаревшие ценники",
+                   description="Товары, у которых цена (с тарифом, без тарифа, рассрочка) изменилась после "
+                               "последней печати: старая и новая цена, сколько ценников висит, когда напечатаны.",
+                   responses={200: StaleSerializer(many=True)})
+    @action(detail=False)
+    def stale(self, request):
+        return Response(StaleSerializer(pricing.stale(), many=True).data)
+
+    @extend_schema(summary="Перепечатать все устаревшие",
+                   description="Одно задание печати: каждый устаревший товар в том количестве, сколько висит.",
+                   request=ReprintSerializer,
+                   examples=[OpenApiExample("full-installment", {"template": "full-installment"}, request_only=True)],
+                   responses={202: inline_serializer("ReprintQueued", {
+                       "id": serializers.UUIDField(), "status": serializers.CharField(),
+                       "products": serializers.IntegerField(), "tags": serializers.IntegerField()}),
+                       400: ERRORS, 404: NOT_FOUND, 413: TOO_LARGE})
+    @action(detail=False, methods=["post"], url_path="stale/reprint")
+    def reprint(self, request):
+        ser = ReprintSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        t = get_object_or_404(Template, slug=ser.validated_data["template"])
+        items = [(r["_data"], r["copies"]) for r in pricing.stale()]
+        if not items:
+            raise ValidationError({"errors": ["устаревших ценников нет"]})
+        tags = sum(c for _, c in items)
+        if tags > settings.PRINT_JOB_LIMIT:
+            return Response({"errors": [f"слишком много ценников: {tags}, лимит {settings.PRINT_JOB_LIMIT}"]},
+                            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        req = {"template": t.slug, "items": [{"product": d["id"], "copies": c} for d, c in items],
+               "page": "A4", "margin_mm": 8, "gap_mm": 2, "cut_marks": True}
+        job = queue_job(t, items, req)
+        return Response({"id": str(job.id), "status": job.status, "products": len(items), "tags": tags},
+                        status.HTTP_202_ACCEPTED, headers={"Location": f"/api/print-jobs/{job.id}/"})
 
 
 @extend_schema_view(
@@ -100,6 +197,13 @@ class TemplateViewSet(viewsets.ModelViewSet):
     queryset = Template.objects.all()
     serializer_class = TemplateSerializer
     lookup_field = "slug"
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+    def get_permissions(self):
+        # превью черновика ничего не пишет: доступно всем, как и чтение
+        if self.action == "draft_preview":
+            return [permissions.AllowAny()]
+        return super().get_permissions()
 
     def create(self, request, *args, **kwargs):
         ser = TemplateSerializer(data=request.data)
@@ -135,17 +239,29 @@ class TemplateViewSet(viewsets.ModelViewSet):
         t = ser.save()
         return Response(TemplateSerializer(t).data, status.HTTP_200_OK if old else status.HTTP_201_CREATED)
 
+    @extend_schema(summary="Превью черновика без сохранения",
+                   description="Редактор шлёт текущий JSON шаблона: version не растёт, в БД ничего не пишется. "
+                               "Ошибки: 400 {\"errors\": [\"elements[2] (title): ...\"]}.",
+                   request=DraftPreviewSerializer,
+                   examples=[OpenApiExample("черновик", request_only=True, value={
+                       "template": TPL_EXAMPLE.value, "product": "apple-airpods-5-white"})],
+                   responses={(200, "text/html"): OpenApiTypes.STR, 400: ERRORS, 404: NOT_FOUND})
+    @action(detail=False, methods=["post"], url_path="preview", url_name="draft-preview")
+    def draft_preview(self, request):
+        ser = DraftPreviewSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        tpl = ser.validated_template()
+        return html_response(render.render_document_html(tpl, [(product_or_first(ser.validated_data.get("product")), 1)],
+                                                         cut_marks=False))
+
     @extend_schema(summary="HTML одного ценника", description="Для iframe в редакторе. Без product берётся первый товар.",
                    parameters=[OpenApiParameter("product", str, examples=[OpenApiExample("AirPods", "apple-airpods-5-white")])],
                    responses={(200, "text/html"): OpenApiTypes.STR, 404: NOT_FOUND})
     @action(detail=True)
     def preview(self, request, slug=None):
         t = self.get_object()
-        pid = request.query_params.get("product")
-        p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
-        if p is None:
-            raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
-        return html_response(render.render_document_html(t.as_dict(), [(p.data, 1)], cut_marks=False))
+        p = product_or_first(request.query_params.get("product"))
+        return html_response(render.render_document_html(t.as_dict(), [(p, 1)], cut_marks=False))
 
 
 def prepare(request, limit):
@@ -184,6 +300,9 @@ def print_pdf(request):
     html, pages, tags = built
     data = pdf.html_to_pdf(html)
     ms = int((time.monotonic() - start) * 1000)
+    # история без файла: нужна для «ценник устарел» (что и по какой цене напечатано)
+    PrintJob.objects.create(template=t, template_version=t.version, status=PrintJob.Status.DONE,
+                            pages=pages, tags=tags, duration_ms=ms, request=snapshot(req, t, items))
     log.info("print template=%s v%s tags=%s pages=%s duration_ms=%s", t.slug, t.version, tags, pages, ms)
     resp = HttpResponse(data, content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="{t.slug}.pdf"'
@@ -201,6 +320,17 @@ def print_preview(request):
         return err
     built, err = build_or_400(t.as_dict(), items, req)
     return err or html_response(built[0])
+
+
+def snapshot(req, t, items):
+    return {**req, "_template": t.as_dict(), "_items": items}
+
+
+def queue_job(t, items, req):
+    job = PrintJob.objects.create(template=t, template_version=t.version, tags=sum(c for _, c in items),
+                                  request=snapshot(req, t, items))
+    transaction.on_commit(lambda: render_print_job.delay(str(job.id)))
+    return job
 
 
 @extend_schema_view(
@@ -225,12 +355,7 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         req, t, items, err = prepare(request, settings.PRINT_JOB_LIMIT)
         if err:
             return err
-        tpl = t.as_dict()
-        job = PrintJob.objects.create(
-            template=t, template_version=t.version, tags=sum(c for _, c in items),
-            request={**req, "_template": tpl, "_items": items},
-        )
-        transaction.on_commit(lambda: render_print_job.delay(str(job.id)))
+        job = queue_job(t, items, req)
         return Response({"id": str(job.id), "status": job.status}, status.HTTP_202_ACCEPTED,
                         headers={"Location": f"/api/print-jobs/{job.id}/"})
 
@@ -239,7 +364,19 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         job = self.get_object()
         if job.status != PrintJob.Status.DONE:
             return Response({"errors": [f"задание в статусе {job.status}"]}, status.HTTP_409_CONFLICT)
+        if not job.file:
+            return Response({"errors": ["синхронная печать: PDF не сохранялся"]}, status.HTTP_404_NOT_FOUND)
         return FileResponse(job.file.open("rb"), content_type="application/pdf", filename=f"{job.id}.pdf")
+
+
+@extend_schema(summary="Цифры для лендинга",
+               description="a: напечатано ценников, b: страниц, c: шаблонов, d: товаров, stale: устаревших товаров.",
+               responses={200: inline_serializer("LandingStats", {k: serializers.IntegerField() for k in "abcd"})})
+@api_view(["GET"])
+def landing_stats(request):
+    done = PrintJob.objects.filter(status=PrintJob.Status.DONE).aggregate(tags=Sum("tags"), pages=Sum("pages"))
+    return Response({"a": done["tags"] or 0, "b": done["pages"] or 0, "c": Template.objects.count(),
+                     "d": Product.objects.count(), "stale": len(pricing.stale())})
 
 
 def healthz(request):
