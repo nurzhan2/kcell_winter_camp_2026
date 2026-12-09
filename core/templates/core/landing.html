@@ -102,6 +102,37 @@ a{color:inherit;text-decoration:none}
 .screen .chart{grid-column:span 4;height:220px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);padding:20px;display:flex;align-items:flex-end;gap:10px}
 .screen .chart div{flex:1;border-radius:6px 6px 0 0;background:linear-gradient(var(--a2),var(--a1));transform-origin:bottom}
 
+/* stale: ценник устарел */
+.stale{padding:20vh 0;border-top:1px solid var(--line)}
+.stale h2,.scale h2{font-size:clamp(32px,5vw,72px);font-weight:800}
+.stale .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:56px;margin-top:64px;align-items:center}
+.tagcard{position:relative;padding:36px;border-radius:24px;background:#fff;color:#111;box-shadow:0 30px 80px rgba(139,92,246,.25)}
+.tagcard .name{font-weight:600;font-size:15px;color:#333}
+.tagcard .price{margin-top:20px;font-family:Unbounded;font-size:clamp(28px,3.6vw,44px);font-weight:800}
+.tagcard .price.old{color:#aaa;text-decoration:line-through;text-decoration-thickness:3px;text-decoration-color:#f43f5e}
+.tagcard .price.new{color:#7c3aed}
+.tagcard .badge{position:absolute;top:-14px;right:24px;padding:8px 14px;border-radius:999px;background:#f43f5e;color:#fff;font-size:13px;font-weight:600}
+.tagcard .meta{margin-top:18px;font-size:13px;color:#777}
+.flow{list-style:none;display:grid;gap:14px;counter-reset:f}
+.flow li{position:relative;padding:20px 24px 20px 64px;border:1px solid var(--line);border-radius:18px;background:var(--bg2);line-height:1.5;color:var(--muted)}
+.flow li::before{counter-increment:f;content:counter(f);position:absolute;left:22px;top:18px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  font-family:Unbounded;font-size:13px;color:var(--fg);background:linear-gradient(135deg,var(--a1),var(--a2))}
+.flow li b{color:var(--fg);font-weight:600}
+.flow code{display:block;margin-top:6px;font-size:12px;color:var(--a3)}
+
+/* scale: 1 vs 3 воркера */
+.scale{padding:16vh 0 20vh}
+.scale .lead{margin-top:20px;max-width:640px;color:var(--muted);font-size:18px;line-height:1.6}
+.bars{display:grid;gap:28px;margin-top:56px}
+.bars .row{display:grid;grid-template-columns:150px 1fr 200px;gap:24px;align-items:center}
+.bars .who{font-family:Unbounded;font-size:16px;font-weight:600}
+.bars .track{height:48px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);overflow:hidden}
+.bars .fill{height:100%;border-radius:14px;transform-origin:0 50%;background:linear-gradient(90deg,var(--a1),var(--a2))}
+.bars .fill.hot{background:linear-gradient(90deg,var(--a2),var(--a3))}
+.bars .val{font-family:Unbounded;font-size:24px;font-weight:800}
+.bars .val small{display:block;font-family:Inter;font-size:13px;font-weight:400;color:var(--muted);margin-top:4px}
+.scale .note{margin-top:36px;color:var(--muted);font-size:14px;line-height:1.6}
+
 /* stack marquee */
 .stack{padding:20vh 0 16vh;overflow:hidden}
 .marquee{display:flex;gap:60px;margin-top:60px;white-space:nowrap;font-family:Unbounded;font-size:clamp(36px,6vw,90px);font-weight:800;width:max-content}
@@ -123,6 +154,8 @@ footer{padding:40px 5vw;border-top:1px solid var(--line);display:flex;justify-co
   .screen{width:92vw}
   .screen .body{grid-template-columns:repeat(2,1fr)}
   .screen .chart{grid-column:span 2}
+  .stale .grid{grid-template-columns:1fr}
+  .bars .row{grid-template-columns:1fr}
   .nav .links{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -138,6 +171,7 @@ footer{padding:40px 5vw;border-top:1px solid var(--line);display:flex;justify-co
     <a href="#problem">Проблема</a>
     <a href="#features">Решение</a>
     <a href="#how">Как работает</a>
+    <a href="#stale">Ценник устарел</a>
     <a href="/editor/">Редактор</a>
     <a href="/api/docs/">API</a>
   </div>
@@ -214,24 +248,52 @@ footer{padding:40px 5vw;border-top:1px solid var(--line);display:flex;justify-co
 <section class="demo">
   <div class="screen">
     <div class="bar"><i></i><i></i><i></i></div>
-    <div class="body">
-      <div class="kpi"><span>Ценников</span><b data-live="a">0</b></div>
-      <div class="kpi"><span>Страниц</span><b data-live="b">0</b></div>
-      <div class="kpi"><span>Шаблонов</span><b data-live="c">0</b></div>
-      <div class="kpi"><span>Товаров</span><b data-live="d">0</b></div>
-      <div class="chart">
-        <div style="height:40%"></div><div style="height:65%"></div><div style="height:50%"></div><div style="height:80%"></div>
-        <div style="height:60%"></div><div style="height:90%"></div><div style="height:70%"></div><div style="height:95%"></div>
-        <div style="height:75%"></div><div style="height:85%"></div><div style="height:60%"></div><div style="height:100%"></div>
+    <img src="{% static 'landing/editor.png' %}" alt="Редактор шаблонов ценников" style="display:block;width:100%;height:calc(100% - 40px);object-fit:cover;object-position:top">
+  </div>
+</section>
+
+<!-- STALE -->
+<section class="stale" id="stale">
+  <div class="wrap">
+    <div class="eyebrow">04 · Ценник устарел</div>
+    <h2 class="display reveal">Цена изменилась, <span class="grad">ценник ещё висит</span></h2>
+    <div class="grid">
+      <div class="tagcard reveal">
+        <span class="badge">устарел</span>
+        <div class="name">Apple AirPods 5 with Wireless Charging Case</div>
+        <div class="price old">96 012 ₸</div>
+        <div class="price new">89 988 ₸</div>
+        <div class="meta">напечатано 4 шт. · шаблон full-installment</div>
       </div>
+      <ol class="flow">
+        <li class="reveal"><b>1С присылает выгрузку цен.</b> CSV или JSON, upsert по id, ответ сразу показывает, у кого цена изменилась.<code>POST /api/products/sync/</code></li>
+        <li class="reveal"><b>Сервис помнит, что и по какой цене напечатано.</b> Каждая печать сохраняет снимок товаров, поэтому видно, сколько ценников со старой ценой висит в зале.<code>GET /api/products/stale/</code></li>
+        <li class="reveal"><b>Одна кнопка — и всё перепечатано.</b> Одно задание на все устаревшие ценники в нужном количестве. Продавец сканирует QR на полке и сразу видит «устарел».<code>POST /api/products/stale/reprint/</code></li>
+      </ol>
     </div>
+  </div>
+</section>
+
+<!-- SCALE -->
+<section class="scale" id="scale">
+  <div class="wrap">
+    <div class="eyebrow">05 · Масштаб</div>
+    <h2 class="display reveal">Больше салонов — <span class="grad">больше воркеров</span></h2>
+    <p class="lead reveal">Очередь Celery на Redis, PostgreSQL, Docker Compose. 30 заданий по 50 ценников, 15 клиентов одновременно.</p>
+    <div class="bars">
+      <div class="row"><span class="who">1 воркер</span><div class="track"><div class="fill" style="width:61%"></div></div>
+        <span class="val">39.5 ц/с<small>p50 задания 16.4 с</small></span></div>
+      <div class="row"><span class="who">3 воркера</span><div class="track"><div class="fill hot" style="width:100%"></div></div>
+        <span class="val">64.5 ц/с<small>p50 задания 10.0 с</small></span></div>
+    </div>
+    <p class="note">×1.6 пропускной способности одной командой: <code>docker compose up -d --scale worker=3</code>. При 5 клиентах хватает и одного воркера: 57.9 против 62.2 ценника в секунду.</p>
   </div>
 </section>
 
 <!-- STACK -->
 <section class="stack">
   <div class="wrap">
-    <div class="eyebrow">04 · Технологии</div>
+    <div class="eyebrow">06 · Технологии</div>
     <h2 class="display reveal">Собрано на <span class="grad">проверенном</span></h2>
   </div>
   <div class="marquee">
@@ -336,6 +398,10 @@ fetch('/api/landing-stats/').then(r => r.ok ? r.json() : demoVals).catch(() => d
       onEnter: () => gsap.to(o, {v: end, duration: 2, ease: 'power2.out', onUpdate: () => el.textContent = o.v.toFixed(dec)})})
   })
 })
+
+// 1 vs 3 воркера: полосы растут при прокрутке
+gsap.utils.toArray('.bars .fill').forEach((f, i) =>
+  gsap.from(f, {scaleX: 0, duration: 1.4, delay: i * .2, ease: 'expo.out', scrollTrigger: {trigger: '.bars', start: 'top 75%'}}))
 
 // marquee driven by scroll
 gsap.to('.marquee', {xPercent: -50, ease: 'none', scrollTrigger: {trigger: '.stack', start: 'top bottom', end: 'bottom top', scrub: true}})

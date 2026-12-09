@@ -32,7 +32,7 @@ POST /api/templates/autofix/ {"template": {...}} -> {"template": исправл�
 
 ## B. ИИ-генерация шаблона (core)
 core/services/ai.py: generate_template(prompt: str | None, image_bytes: bytes | None) -> dict
-- Anthropic Messages API (пакет anthropic), модель из env AI_MODEL (по умолчанию claude-sonnet-4-5 или актуальная — проверь через Context7), ключ из env ANTHROPIC_API_KEY.
+- Anthropic Messages API (пакет anthropic), модель из env AI_MODEL (по умолчанию claude-sonnet-4-5 или актуальная — проверь через Context7), ключ из env PRICETAGS_AI_KEY (НЕ ANTHROPIC_API_KEY — его перехватывает Claude Code), передавать явно: anthropic.Anthropic(api_key=...); для локалки читать также из файла .env в корне (простым парсером, .env в .gitignore).
 - System prompt: формат шаблона из CONTRACT.md + пример full-installment + поля товара; ответ строго JSON.
 - Цикл самопроверки: validate_template + lint_template -> если errors, отправить их модели и попросить исправить, максимум 3 итерации. Вернуть {"template", "lint", "iterations", "log": [...]}.
 - Нет ключа -> функция недоступна: GET /api/ai/status -> {"enabled": false}; POST отдаёт 503 с понятным текстом.

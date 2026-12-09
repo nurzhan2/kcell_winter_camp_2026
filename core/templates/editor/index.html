@@ -3,18 +3,28 @@
 <title>Редактор шаблонов</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet">
 <link rel="stylesheet" href="{% static 'editor/editor.css' %}">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/">Kcell <span>Ценники</span></a>
   <span class="grow"></span>
-  <label class="copies">Копий <input type="number" id="copies" min="1" max="200" value="4"></label>
-  <button class="btn" id="btn-print">Печать</button>
-  <button class="btn primary" id="btn-save">Сохранить</button>
-  <label class="chk"><input type="checkbox" id="mock-toggle"> Мок-данные</label>
+  <button class="btn tool ai" id="btn-ai" data-tip="Сгенерировать шаблон по описанию или фото" hidden><span class="ms">auto_awesome</span><span class="tl">Сгенерировать ИИ</span></button>
+  <button class="btn tool" id="btn-history" data-tip="История версий шаблона"><span class="ms">history</span><span class="tl">История</span></button>
+  <button class="btn tool" id="btn-print" data-tip="Печать на лист (Ctrl+P)"><span class="ms">print</span><span class="tl">Печать</span></button>
+  <button class="btn primary tool" id="btn-save" data-tip="Сохранить (Ctrl+S)"><span class="ms">save</span><span class="tl">Сохранить</span></button>
+  <label class="chk" id="mock-wrap" hidden><input type="checkbox" id="mock-toggle"> Мок-данные</label>
   <span class="status" id="status"></span>
+  {% if user.is_authenticated %}
+  <form class="auth" method="post" action="{% url 'logout' %}">
+    {% csrf_token %}<span class="user">{{ user.username }}</span><button class="btn" type="submit">Выйти</button>
+  </form>
+  {% else %}
+  <a class="btn primary" id="btn-login" href="{% url 'login' %}?next=/editor/">Войти</a>
+  {% endif %}
 </header>
+<script>window.ED_AUTH = {{ user.is_authenticated|yesno:"true,false" }};</script>
 
 <main class="app">
   <aside class="col list">
@@ -23,7 +33,7 @@
       <button class="btn" id="btn-import">Импорт JSON</button>
       <input type="file" id="file-import" accept=".json,application/json" hidden>
     </div>
-    <ul id="tpl-list" class="tpl-list"></ul>
+    <ul id="tpl-list" class="gallery"></ul>
     <h3 class="side-h">Слои</h3>
     <ul id="layers" class="layers"></ul>
   </aside>
@@ -41,10 +51,75 @@
     </div>
   </section>
 
-  <aside class="col props" id="props"></aside>
+  <aside class="col right">
+    <section class="quality" id="quality"></section>
+    <div class="props" id="props"></div>
+  </aside>
 </main>
 
+<div class="modal" id="ai-modal" hidden>
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="ai-title">
+    <header class="dlg-head"><h2 id="ai-title">Сгенерировать шаблон ИИ</h2><span class="mock-tag" id="ai-mock" hidden>мок</span><button class="mini" id="ai-close" aria-label="Закрыть">✕</button></header>
+    <div class="dlg-body col1">
+      <label class="field"><span>Опишите ценник</span>
+        <textarea id="ai-prompt" rows="4" placeholder="Например: компактный ценник 70×50 мм, крупная цена, рассрочка плашкой, QR справа, надписи на казахском и русском"></textarea></label>
+      <div class="field"><span>Или загрузите фото готового ценника</span>
+        <div class="row"><button class="btn tool" id="ai-pick" type="button"><span class="ms">add_photo_alternate</span><span class="tl">Выбрать фото</span></button><span class="muted" id="ai-file">файл не выбран</span></div>
+        <input type="file" id="ai-img" accept="image/*" hidden></div>
+      <ol class="ai-log" id="ai-log" hidden></ol>
+      <p class="pm-err" id="ai-err" hidden></p>
+    </div>
+    <footer class="dlg-foot"><button class="btn" id="ai-cancel">Закрыть</button>
+      <button class="btn primary tool" id="ai-go"><span class="ms">auto_awesome</span><span class="tl">Сгенерировать</span></button></footer>
+  </div>
+</div>
+
+<div class="modal" id="hist-modal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+    <header class="dlg-head"><h2 id="hist-title">История версий</h2><span class="mock-tag" id="hist-mock" hidden>мок</span><button class="mini" id="hist-close" aria-label="Закрыть">✕</button></header>
+    <div class="dlg-body hist">
+      <ul class="ver-list" id="ver-list"></ul>
+      <div class="diff" id="diff"></div>
+    </div>
+    <footer class="dlg-foot"><button class="btn" id="hist-cancel">Закрыть</button>
+      <button class="btn primary tool" id="hist-restore" disabled><span class="ms">restore</span><span class="tl">Восстановить эту версию</span></button></footer>
+  </div>
+</div>
+
+<div class="modal" id="print-modal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+    <header class="dlg-head">
+      <h2 id="pm-title">Печать ценников</h2>
+      <button class="mini" id="pm-close" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="dlg-body">
+      <div class="pm-side">
+        <h3 class="side-h">Товары и копии</h3>
+        <ul class="pm-items" id="pm-items"></ul>
+        <h3 class="side-h">Лист</h3>
+        <div class="two">
+          <label class="field"><span>Размер</span><select id="pm-page"><option>A4</option><option>A5</option></select></label>
+          <label class="field"><span>Поля, мм</span><input type="number" id="pm-margin" min="0" max="50" step="1" value="8"></label>
+          <label class="field"><span>Зазор, мм</span><input type="number" id="pm-gap" min="0" max="50" step="0.5" value="2"></label>
+          <label class="chk pm-cut"><input type="checkbox" id="pm-cut" checked> Метки реза</label>
+        </div>
+        <p class="pm-count" id="pm-count"></p>
+        <p class="pm-err" id="pm-err" hidden></p>
+      </div>
+      <div class="pm-view">
+        <iframe id="pm-frame" title="Превью листа" sandbox=""></iframe>
+        <span class="pm-busy" id="pm-busy" hidden>Строю превью…</span>
+      </div>
+    </div>
+    <footer class="dlg-foot">
+      <button class="btn" id="pm-cancel">Закрыть</button>
+      <button class="btn primary tool" id="pm-pdf"><span class="ms">download</span><span class="tl">Скачать PDF</span></button>
+    </footer>
+  </div>
+</div>
+
 <script src="{% static 'editor/mock.js' %}"></script>
+<script src="{% static 'editor/mock-r2.js' %}"></script>
 <script src="{% static 'editor/js/api.js' %}"></script>
 <script src="{% static 'editor/vendor/interact.min.js' %}"></script>
 <script src="{% static 'editor/js/fmt.js' %}"></script>
@@ -55,5 +130,9 @@
 <script src="{% static 'editor/js/preview.js' %}"></script>
 <script src="{% static 'editor/js/save.js' %}"></script>
 <script src="{% static 'editor/js/print.js' %}"></script>
+<script src="{% static 'editor/js/thumbs.js' %}"></script>
+<script src="{% static 'editor/js/quality.js' %}"></script>
+<script src="{% static 'editor/js/ai.js' %}"></script>
+<script src="{% static 'editor/js/versions.js' %}"></script>
 <script src="{% static 'editor/js/list.js' %}"></script>
 </body></html>

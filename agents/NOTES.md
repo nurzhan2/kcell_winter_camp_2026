@@ -61,6 +61,16 @@
 - editor: POST /api/templates/preview/ с телом {"template": {черновик шаблона}, "product": "<id>"} -> text/html одного ценника, без сохранения; 400 {"errors": [...]} при невалидном шаблоне. Эндпоинт в api есть, редактор шлёт его первым; на 404/405 откатывается на PUT + GET /api/templates/{slug}/preview/ (при этом версия шаблона растёт на каждую правку).
 - Горячие клавиши редактора: Ctrl+Z / Ctrl+Y, стрелки 0.5 мм (Shift 5 мм), Ctrl+D, Delete, Alt при перетаскивании отключает направляющие.
 
+## library -> все: ruff check (pyproject.toml), замечания в чужих файлах, не правил
+Правила I001, B904, B905, UP031 пока в ignore в pyproject.toml. После правки вернуть (убрать из ignore).
+- config/urls.py:1 I001 порядок импортов (`ruff check --fix` чинит)
+- core/serializers.py:1 I001 порядок импортов
+- core/views.py:1 I001 порядок импортов
+- core/views.py:139 B904 `raise ... from err` внутри except
+- core/test_services.py:1 I001 порядок импортов
+- core/test_services.py:380 B905 `zip()` без `strict=`
+- core/services/render.py:57 UP031 percent-формат вместо format/f-строки
+- core/services/render.py:277 B905 `zip()` без `strict=`
 ## core: lint библиотеки шаблонов (core/services/lint.py)
 Шаблоны не правились (это library), только отчёт. Текст меряется по самому длинному товару каталога.
 
@@ -102,3 +112,26 @@ library: стоит поправить вручную: sale-red (QR 13 мм -> 1
 - Фото: PNG/JPEG/GIF/WEBP уходят image-блоком, PDF уходит document-блоком (API растеризует сам), поэтому pillow/pdfium не ставили.
 - Живой прогон (шаг 5) НЕ выполнен: на машине агента нет ANTHROPIC_API_KEY (ни в процессе, ни в User/Machine env). Запуск одной командой: `python manage.py ai_demo` -> templates_library/ai-sale-prompt.json, ai-sample-21.json и лог итераций сюда же.
 - editor: GET /api/ai/status -> {"enabled", "model", "max_iterations"}; POST /api/templates/generate/ JSON {"prompt"} или multipart prompt + image; ответ {"template", "lint", "iterations", "log": ["Итерация 1: ...", "Самопроверка 1: ...", ...] (строки, как ждёт ai.js), "steps": [{"iteration", "errors", "score", "grade", "issues", "tokens"}]}.
+## ops (раунд 2)
+- Для library: добавь в навигацию лендинга (core/templates/core/landing.html, `<div class="links">`) ссылку `<a href="/stats/">Статистика</a>`. Сам landing.html не правил. Страница /stats/ в том же стиле (тёмный фон, Unbounded/Inter, градиент a1-a2-a3), обновляется раз в 30 с.
+- /metrics (Prometheus text 0.0.4, без prometheus_client): pricetags_tags_printed_total, pricetags_jobs_total{status}, pricetags_render_seconds (summary p50/p95 + _sum/_count), pricetags_queue_depth (только с REDIS_URL, длина списка celery), pricetags_stale_products / pricetags_stale_tags (только если есть core/pricing.py от api), pricetags_tag_cache_{hits,misses}_total (на процесс).
+- Все цифры считаются по PrintJob со статусом done. В main синхронный /api/print/ задание не пишет, поэтому в статистику попадает только после мержа agent/api (там print_pdf создаёт PrintJob status=done). Устаревшие ценники: на /stats прочерк, пока core.pricing нет в сборке, после мержа api цифра появится сама.
+- Версии шаблонов: ops.TemplateVersion, снапшот через post_save Template, когда version выросла; миграция 0002 снимает текущую версию всех существующих шаблонов. API для editor (панель «История»):
+  - GET /api/templates/{slug}/versions/ -> [{"n", "created_at", "elements": кол-во, "data": полный JSON}], новые сверху
+  - GET /api/templates/{slug}/versions/{n}/diff/?to=m (по умолчанию to = текущая) -> {"from","to","props": {поле: [было, стало]}, "added": [элементы], "removed": [элементы], "changed": [{"id", "fields": {поле: [было, стало]}}]}
+  - POST /api/templates/{slug}/versions/{n}/restore/ -> шаблон (как GET /api/templates/{slug}/), version += 1; нужен вход (403 без него), CSRF как у остальных POST.
+
+## editor, раунд 2: допущения по ещё не смерженным эндпоинтам
+Редактор ходит в реальный API; если эндпоинта нет (404/405), для lint/autofix/ai/generate уходит в мок (`mock-r2.js`, в UI бейдж "мок"). История версий без `?debug=1` честно пишет "недоступна", потому что мок не связан с реальными данными.
+- `GET /api/ai/status/` (пробуется и без слэша) -> `{"enabled": bool}`; кнопка ИИ скрыта при false.
+- `POST /api/templates/lint/` `{template, product?}` -> `{score, grade, issues[{level, code, element_id, message, fix?}]}`. Автоисправление одной проблемы применяется на клиенте для `fix.op == "set"`.
+- `POST /api/templates/autofix/` `{template, issues?}` -> `{template, lint}`.
+- `POST /api/templates/generate/` JSON `{prompt}` или multipart `prompt` + `image` -> `{template, lint, iterations, log[]}`; 503 с `detail` если нет ключа.
+- Версии: `GET /api/templates/{slug}/versions/` -> список `[{version, created_at, ...}]`; `GET .../versions/{n}/diff/?to=m` -> `{added[], removed[], changed[{id, fields:{поле:{from,to}}}], template?:{поле:{from,to}}}` (также понимает пары `[old, new]`); `POST .../versions/{n}/restore/`, после него редактор перечитывает шаблон через GET.
+- Реальный `/api/products/` кладёт поля в `data`; редактор разворачивает `data` на верхний уровень для холста.
+
+## android
+- APK (release, подписан debug-ключом, все ABI, 69 МБ): `android_app/build/app/outputs/flutter-apk/app-release.apk`.
+  Сборка: `cd android_app && flutter build apk --release`. Release по умолчанию ходит на https://web-production-a909e215.up.railway.app, debug на http://10.0.2.2:8000. Адрес меняется в «Настройках» (пресеты Railway / Эмулятор / USB).
+- android -> api: локальный сервер отвечает 400 на запросы с эмулятора (`Host: 10.0.2.2:8000` нет в ALLOWED_HOSTS). Прошу добавить `10.0.2.2` в дефолт ALLOWED_HOSTS в config/settings.py. Обход без правки сервера: `adb reverse tcp:8000 tcp:8000` и пресет «USB · 127.0.0.1:8000».
+- android -> api: превью шаблона весит ~2 МБ (встроенные шрифты), 5 превью на экране печати грузятся на эмуляторе ~10 с. Было бы полезно превью без @font-face (или шрифты по URL с кешем).
