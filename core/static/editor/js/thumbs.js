@@ -8,10 +8,8 @@
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const tag = doc.querySelector('.tag');
     if (!tag) throw new Error('нет ценника в превью');
-    const css = [...doc.querySelectorAll('style')].map((s) => s.textContent).join('
-');
-    return `<!doctype html><meta charset="utf-8"><style>${css}
-body{background:none;overflow:hidden}</style>${tag.outerHTML}`;
+    const css = [...doc.querySelectorAll('style')].map((s) => s.textContent).join(' ');
+    return `<!doctype html><meta charset="utf-8"><style>${css} body{background:none;overflow:hidden}</style>${tag.outerHTML}`;
   }
 
   ED.thumb = function (t) {
