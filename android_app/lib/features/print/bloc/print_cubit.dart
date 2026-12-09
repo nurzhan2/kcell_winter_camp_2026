@@ -121,6 +121,7 @@ class PrintCubit extends Cubit<PrintState> {
         PrintJob(
           id: id,
           template: slug,
+          name: state.template?.name ?? '',
           tags: req.total,
           created: DateTime.now(),
         ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../app/router.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
 import '../../../data/api.dart';
@@ -35,7 +36,20 @@ class _ProductsViewState extends State<ProductsView> {
   Timer? _debounce;
 
   @override
+  void initState() {
+    super.initState();
+    tab.addListener(_onTab);
+  }
+
+  // после смены сервера в настройках список мог остаться в ошибке
+  void _onTab() {
+    final c = context.read<ProductsCubit>();
+    if (tab.value == 1 && c.state.load == Load.error) c.load();
+  }
+
+  @override
   void dispose() {
+    tab.removeListener(_onTab);
     _debounce?.cancel();
     _q.dispose();
     super.dispose();

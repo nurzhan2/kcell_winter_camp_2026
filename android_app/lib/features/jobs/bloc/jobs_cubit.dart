@@ -36,16 +36,7 @@ class JobsCubit extends Cubit<JobsState> {
       final names = {for (final t in await api.templates()) t.slug: t.name};
       final byId = {for (final j in store.jobs) j.id: j};
       for (final j in server) {
-        final local = byId[j.id];
-        byId[j.id] = j.tags == 0 && local != null
-            ? PrintJob(
-                id: j.id,
-                status: j.status,
-                template: j.template,
-                tags: local.tags,
-                created: j.created ?? local.created,
-              )
-            : j;
+        byId[j.id] = j.merge(byId[j.id]);
       }
       final all = byId.values.toList()
         ..sort(

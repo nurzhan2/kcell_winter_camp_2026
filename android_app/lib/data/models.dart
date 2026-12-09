@@ -97,6 +97,7 @@ class PrintJob extends Equatable {
     required this.id,
     this.status = JobStatus.queued,
     this.template = '',
+    this.name = '',
     this.pages = 0,
     this.tags = 0,
     this.durationMs = 0,
@@ -108,6 +109,7 @@ class PrintJob extends Equatable {
     id: '${j['id']}',
     status: parseStatus('${j['status']}'),
     template: '${j['template'] ?? ''}',
+    name: '${j['template_name'] ?? ''}',
     pages: _n(j['pages']).toInt(),
     tags: _n(j['tags']).toInt(),
     durationMs: _n(j['duration_ms']).toInt(),
@@ -129,6 +131,7 @@ class PrintJob extends Equatable {
   final String id;
   final JobStatus status;
   final String template;
+  final String name; // название шаблона, знает только телефон
   final int pages;
   final int tags;
   final int durationMs;
@@ -137,10 +140,28 @@ class PrintJob extends Equatable {
 
   bool get finished => status == JobStatus.done || status == JobStatus.failed;
 
+  String get title => name.isNotEmpty ? name : template;
+
+  /// Серверная запись + то, что знает только телефон (сервер отдаёт tags после рендера).
+  PrintJob merge(PrintJob? local) => local == null
+      ? this
+      : PrintJob(
+          id: id,
+          status: status,
+          template: template.isEmpty ? local.template : template,
+          name: name.isEmpty ? local.name : name,
+          pages: pages,
+          tags: tags == 0 ? local.tags : tags,
+          durationMs: durationMs,
+          error: error,
+          created: created ?? local.created,
+        );
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'status': status.name,
     'template': template,
+    'template_name': name,
     'pages': pages,
     'tags': tags,
     'duration_ms': durationMs,
@@ -153,6 +174,7 @@ class PrintJob extends Equatable {
     id,
     status,
     template,
+    name,
     pages,
     tags,
     durationMs,

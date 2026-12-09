@@ -68,18 +68,7 @@ class JobCubit extends Cubit<JobState> {
     emit(state.copy(phase: Phase.waiting));
     try {
       while (!isClosed) {
-        final local = state.job;
-        var job = await api.job(id);
-        // сервер не знает, сколько ценников ушло, пока не закончил
-        if (job.tags == 0 && local != null) {
-          job = PrintJob(
-            id: job.id,
-            status: job.status,
-            template: job.template.isEmpty ? local.template : job.template,
-            tags: local.tags,
-            created: job.created ?? local.created,
-          );
-        }
+        final job = (await api.job(id)).merge(state.job);
         if (isClosed) return;
         await store.saveJob(job);
         emit(state.copy(phase: Phase.waiting, job: job));

@@ -135,10 +135,16 @@ class _JobViewState extends State<JobView> {
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         children: [
-                          IconButton.outlined(
-                            tooltip: 'Сохранить в «Загрузки»',
-                            onPressed: _save,
-                            icon: const Icon(Icons.download_rounded),
+                          Tooltip(
+                            message: 'Сохранить в «Загрузки»',
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: EdgeInsets.zero,
+                              ),
+                              onPressed: _save,
+                              child: const Icon(Icons.download_rounded),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
@@ -177,7 +183,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final parts = [
-      job.template,
+      job.title,
       if (job.tags > 0)
         '${job.tags} ${f.plural(job.tags, 'ценник', 'ценника', 'ценников')}',
       if (job.pages > 0)

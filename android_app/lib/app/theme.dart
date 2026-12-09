@@ -130,6 +130,9 @@ ThemeData buildTheme(Brightness b) {
       shape: r12,
     ),
     chipTheme: const ChipThemeData(shape: r12),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(minimumSize: btnSize, shape: r12),
+    ),
     dialogTheme: const DialogThemeData(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(16)),
