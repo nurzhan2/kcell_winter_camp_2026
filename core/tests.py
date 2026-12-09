@@ -428,3 +428,93 @@ class DemoUserTests(APITestCase):
         u = User.objects.get(username="salon")
         self.assertTrue(u.check_password("two"))
         self.assertFalse(u.is_staff)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class StaleTests(ServiceMocks):
+    AIRPODS = "apple-airpods-5-white"
+
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+
+    def print_sync(self, pid=AIRPODS, copies=4):
+        body = {"template": "test-tag", "items": [{"product": pid, "copies": copies}]}
+        self.assertEqual(self.client.post("/api/print/", body, format="json").status_code, 200)
+
+    def set_price(self, pid=AIRPODS, **kw):
+        p = Product.objects.get(pk=pid)
+        p.data = {**p.data, **kw}
+        p.save()
+
+    def test_sync_print_goes_to_history_without_file(self):
+        self.print_sync()
+        job = PrintJob.objects.get()
+        self.assertEqual((job.status, job.tags, job.request["_items"][0][0]["id"]), ("done", 4, self.AIRPODS))
+        r = self.client.get(f"/api/print-jobs/{job.id}/").json()
+        self.assertIsNone(r["download_url"])
+        self.assertEqual(self.client.get(f"/api/print-jobs/{job.id}/download/").status_code, 404)
+
+    def test_stale_after_price_change(self):
+        self.print_sync(copies=4)
+        self.print_sync(copies=2)
+        self.print_sync(pid="samsung-galaxy-s25-fe-128-white", copies=3)
+        self.assertEqual(self.client.get("/api/products/stale/").json(), [])
+
+        self.set_price(price_with_tariff=89990)
+        r = self.client.get("/api/products/stale/").json()
+        self.assertEqual(len(r), 1)
+        s = r[0]
+        self.assertEqual((s["product"], s["copies"], s["changed"], s["template"]),
+                         (self.AIRPODS, 6, ["price_with_tariff"], "test-tag"))
+        self.assertEqual((s["old"]["price_with_tariff"], s["new"]["price_with_tariff"]), (96012, 89990))
+        self.assertIn("printed_at", s)
+
+    def test_installment_change_and_only_latest_price_counts(self):
+        self.print_sync(copies=3)                     # цена A
+        self.set_price(price_with_tariff=90000)
+        self.print_sync(copies=2)                     # перепечатали по B
+        self.set_price(installment={"monthly_payment": 7000, "months": 12})
+        s = self.client.get("/api/products/stale/").json()[0]
+        self.assertEqual((s["copies"], s["changed"]), (2, ["installment"]))
+        self.assertEqual(s["old"]["price_with_tariff"], 90000)
+
+    def test_lookup_shows_stale(self):
+        qr = Product.objects.get(pk=self.AIRPODS).qr_data
+        self.assertIsNone(self.client.get("/api/products/lookup/", {"qr": qr}).json()["stale"])
+        self.print_sync()
+        self.assertIsNone(self.client.get("/api/products/lookup/", {"qr": qr}).json()["stale"])
+        self.set_price(price_without_tariff=89000)
+        st = self.client.get("/api/products/lookup/", {"qr": qr}).json()["stale"]
+        self.assertEqual((st["old"]["price_without_tariff"], st["new"]["price_without_tariff"]), (95990, 89000))
+
+    def test_reprint_all_stale(self):
+        self.print_sync(copies=4)
+        self.print_sync(pid="samsung-galaxy-s25-fe-128-white", copies=3)
+        self.set_price(price_with_tariff=89990)
+        self.set_price(pid="samsung-galaxy-s25-fe-128-white", price_without_tariff=399990)
+
+        self.client.logout()  # перепечатка доступна как обычная печать
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post("/api/products/stale/reprint/", {"template": "test-tag"}, format="json")
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual((r.json()["products"], r.json()["tags"]), (2, 7))
+        job = PrintJob.objects.get(pk=r.json()["id"])
+        self.assertEqual(job.status, "done")
+        items = {d["id"]: (d, c) for d, c in job.request["_items"]}
+        self.assertEqual((items[self.AIRPODS][1], items[self.AIRPODS][0]["price_with_tariff"]), (4, 89990))
+        sams = items["samsung-galaxy-s25-fe-128-white"]
+        self.assertEqual((sams[1], sams[0]["price_without_tariff"]), (3, 399990))
+        # после перепечатки по новым ценам устаревших нет
+        self.assertEqual(self.client.get("/api/products/stale/").json(), [])
+        r = self.client.post("/api/products/stale/reprint/", {"template": "test-tag"}, format="json")
+        self.assertEqual(r.json(), {"errors": ["устаревших ценников нет"]})
+
+    def test_reprint_errors(self):
+        self.print_sync()
+        self.set_price(price_with_tariff=1)
+        self.assertEqual(self.client.post("/api/products/stale/reprint/", {"template": "nope"}, format="json").status_code, 404)
+        self.assertEqual(self.client.post("/api/products/stale/reprint/", {}, format="json").status_code, 400)
+        with override_settings(PRINT_JOB_LIMIT=3):
+            r = self.client.post("/api/products/stale/reprint/", {"template": "test-tag"}, format="json")
+        self.assertEqual(r.status_code, 413)

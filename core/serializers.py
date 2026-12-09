@@ -147,6 +147,28 @@ class DraftPreviewSchema(OpenApiSerializerExtension):
         }}
 
 
+class PricesSerializer(serializers.Serializer):
+    price_with_tariff = serializers.IntegerField(allow_null=True)
+    price_without_tariff = serializers.IntegerField(allow_null=True)
+    installment = serializers.DictField(allow_null=True)
+
+
+class StaleSerializer(serializers.Serializer):
+    product = serializers.CharField()
+    name = serializers.CharField()
+    old = PricesSerializer(help_text="цена на последнем напечатанном ценнике")
+    new = PricesSerializer(help_text="текущая цена товара")
+    changed = serializers.ListField(child=serializers.CharField())
+    copies = serializers.IntegerField(help_text="сколько ценников с old-ценой напечатано")
+    printed_at = serializers.DateTimeField()
+    job = serializers.UUIDField()
+    template = serializers.CharField(allow_null=True)
+
+
+class ReprintSerializer(serializers.Serializer):
+    template = serializers.SlugField()
+
+
 class ErrorsSerializer(serializers.Serializer):
     errors = serializers.ListField(child=serializers.CharField())
 
@@ -175,8 +197,8 @@ class PrintJobSerializer(serializers.ModelSerializer):
                   "download_url", "error", "created_at"]
 
     def get_download_url(self, job) -> str | None:
-        if job.status != PrintJob.Status.DONE:
-            return None
+        if job.status != PrintJob.Status.DONE or not job.file:
+            return None  # синхронная печать в историю пишется без файла
         url = f"/api/print-jobs/{job.id}/download/"
         req = self.context.get("request")
         return req.build_absolute_uri(url) if req else url

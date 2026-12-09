@@ -17,8 +17,9 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
+from core import pricing
 from core.models import PrintJob, Product, Template
-from core.serializers import DraftPreviewSerializer, ErrorsSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
+from core.serializers import DraftPreviewSerializer, ErrorsSerializer, ReprintSerializer, StaleSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
 from core.tasks import build_document, load_items, render_print_job
 
@@ -89,7 +90,43 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             raise ValidationError({"errors": ["параметр qr обязателен"]})
         # сканер может вернуть ссылку без завершающего слеша
         p = get_object_or_404(Product, qr_data__in=[qr, qr.rstrip("/"), qr.rstrip("/") + "/"])
-        return Response(ProductSerializer(p).data)
+        st = pricing.stale(ids={p.pk})
+        return Response({**ProductSerializer(p).data,
+                         "stale": {"old": st[0]["old"], "new": st[0]["new"]} if st else None})
+
+    @extend_schema(summary="Устаревшие ценники",
+                   description="Товары, у которых цена (с тарифом, без тарифа, рассрочка) изменилась после "
+                               "последней печати: старая и новая цена, сколько ценников висит, когда напечатаны.",
+                   responses={200: StaleSerializer(many=True)})
+    @action(detail=False)
+    def stale(self, request):
+        return Response(StaleSerializer(pricing.stale(), many=True).data)
+
+    @extend_schema(summary="Перепечатать все устаревшие",
+                   description="Одно задание печати: каждый устаревший товар в том количестве, сколько висит.",
+                   request=ReprintSerializer,
+                   examples=[OpenApiExample("full-installment", {"template": "full-installment"}, request_only=True)],
+                   responses={202: inline_serializer("ReprintQueued", {
+                       "id": serializers.UUIDField(), "status": serializers.CharField(),
+                       "products": serializers.IntegerField(), "tags": serializers.IntegerField()}),
+                       400: ERRORS, 404: NOT_FOUND, 413: TOO_LARGE})
+    @action(detail=False, methods=["post"], url_path="stale/reprint")
+    def reprint(self, request):
+        ser = ReprintSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        t = get_object_or_404(Template, slug=ser.validated_data["template"])
+        items = [(r["_data"], r["copies"]) for r in pricing.stale()]
+        if not items:
+            raise ValidationError({"errors": ["устаревших ценников нет"]})
+        tags = sum(c for _, c in items)
+        if tags > settings.PRINT_JOB_LIMIT:
+            return Response({"errors": [f"слишком много ценников: {tags}, лимит {settings.PRINT_JOB_LIMIT}"]},
+                            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        req = {"template": t.slug, "items": [{"product": d["id"], "copies": c} for d, c in items],
+               "page": "A4", "margin_mm": 8, "gap_mm": 2, "cut_marks": True}
+        job = queue_job(t, items, req)
+        return Response({"id": str(job.id), "status": job.status, "products": len(items), "tags": tags},
+                        status.HTTP_202_ACCEPTED, headers={"Location": f"/api/print-jobs/{job.id}/"})
 
 
 @extend_schema_view(
@@ -211,6 +248,9 @@ def print_pdf(request):
     html, pages, tags = built
     data = pdf.html_to_pdf(html)
     ms = int((time.monotonic() - start) * 1000)
+    # история без файла: нужна для «ценник устарел» (что и по какой цене напечатано)
+    PrintJob.objects.create(template=t, template_version=t.version, status=PrintJob.Status.DONE,
+                            pages=pages, tags=tags, duration_ms=ms, request=snapshot(req, t, items))
     log.info("print template=%s v%s tags=%s pages=%s duration_ms=%s", t.slug, t.version, tags, pages, ms)
     resp = HttpResponse(data, content_type="application/pdf")
     resp["Content-Disposition"] = f'inline; filename="{t.slug}.pdf"'
@@ -228,6 +268,17 @@ def print_preview(request):
         return err
     built, err = build_or_400(t.as_dict(), items, req)
     return err or html_response(built[0])
+
+
+def snapshot(req, t, items):
+    return {**req, "_template": t.as_dict(), "_items": items}
+
+
+def queue_job(t, items, req):
+    job = PrintJob.objects.create(template=t, template_version=t.version, tags=sum(c for _, c in items),
+                                  request=snapshot(req, t, items))
+    transaction.on_commit(lambda: render_print_job.delay(str(job.id)))
+    return job
 
 
 @extend_schema_view(
@@ -252,12 +303,7 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         req, t, items, err = prepare(request, settings.PRINT_JOB_LIMIT)
         if err:
             return err
-        tpl = t.as_dict()
-        job = PrintJob.objects.create(
-            template=t, template_version=t.version, tags=sum(c for _, c in items),
-            request={**req, "_template": tpl, "_items": items},
-        )
-        transaction.on_commit(lambda: render_print_job.delay(str(job.id)))
+        job = queue_job(t, items, req)
         return Response({"id": str(job.id), "status": job.status}, status.HTTP_202_ACCEPTED,
                         headers={"Location": f"/api/print-jobs/{job.id}/"})
 
@@ -266,6 +312,8 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         job = self.get_object()
         if job.status != PrintJob.Status.DONE:
             return Response({"errors": [f"задание в статусе {job.status}"]}, status.HTTP_409_CONFLICT)
+        if not job.file:
+            return Response({"errors": ["синхронная печать: PDF не сохранялся"]}, status.HTTP_404_NOT_FOUND)
         return FileResponse(job.file.open("rb"), content_type="application/pdf", filename=f"{job.id}.pdf")
 
 
