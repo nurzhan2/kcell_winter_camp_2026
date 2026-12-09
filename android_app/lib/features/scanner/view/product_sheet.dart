@@ -197,7 +197,7 @@ class StalePlate extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'было ${f.price(stale.old, currency)}, стало ${f.price(stale.now, currency)}',
+                    staleText(stale, currency),
                     style: white.copyWith(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
@@ -211,4 +211,17 @@ class StalePlate extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Что именно поменялось: цена с тарифом важнее всего, потом рассрочка.
+String staleText(Stale s, [String currency = 'KZT']) {
+  final (o, n) = (s.old, s.now);
+  if (o.price != n.price) {
+    return 'было ${f.price(o.price, currency)}, стало ${f.price(n.price, currency)}';
+  }
+  if (o.monthly != n.monthly || o.months != n.months) {
+    return 'рассрочка: было ${f.installment(o.monthly, o.months)}, '
+        'стало ${f.installment(n.monthly, n.months)}';
+  }
+  return 'без тарифа: было ${f.price(o.base, currency)}, стало ${f.price(n.base, currency)}';
 }

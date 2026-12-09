@@ -80,7 +80,8 @@ class _ScannerViewState extends State<ScannerView> {
         if (!context.mounted) return;
         if (act == SheetAction.print) {
           HapticFeedback.lightImpact();
-          sel.add(p);
+          // устаревший: перепечатать столько, сколько висит
+          if (!sel.has(p.id)) sel.add(p, p.stale?.copies ?? 1);
           context.push('/print');
         } else if (act == SheetAction.more) {
           sel.add(p);

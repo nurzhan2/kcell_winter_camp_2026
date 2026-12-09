@@ -116,7 +116,9 @@ class _ProductsViewState extends State<ProductsView> {
                         TextButton(
                           onPressed: () {
                             for (final p in s.items) {
-                              if (!sel.has(p.id)) sel.add(p);
+                              if (!sel.has(p.id)) {
+                                sel.add(p, p.stale?.copies ?? 1);
+                              }
                             }
                           },
                           child: Text('Выбрать все ${s.items.length}'),
