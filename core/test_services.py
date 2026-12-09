@@ -1,7 +1,13 @@
+import asyncio
+import io
+import threading
+
 from django.test import SimpleTestCase
+from pypdf import PdfReader
 
 from core.services.formatting import NNBSP, money, render_template_string, resolve
 from core.services.layout import compute_layout
+from core.services.pdf import html_to_pdf
 from core.services.render import fit_font, render_document_html, render_tag_html
 from core.services.units import to_mm
 from core.services.validation import validate_template
@@ -231,6 +237,49 @@ class RenderTest(SimpleTestCase):
         self.assertEqual(html.count('class="tag"'), 3)
         self.assertIn("Другой", html)
 
+    def test_image_sources(self):
+        t = tpl(elements=[
+            {"id": "a", "type": "image", "x": 0, "y": 0, "w": 5, "h": 5, "src": "http://169.254.169.254/x.png"},
+            {"id": "b", "type": "image", "x": 0, "y": 0, "w": 5, "h": 5, "src": "../../manage.py"},
+            {"id": "c", "type": "image", "x": 0, "y": 0, "w": 5, "h": 5, "src": "data:image/png;base64,iVBORw0KGgo="},
+        ])
+        html = render_tag_html(t, PRODUCT)
+        self.assertNotIn("169.254", html)
+        self.assertNotIn("manage", html)
+        self.assertIn('src="data:image/png;base64,iVBORw0KGgo="', html)
+
     def test_document_bad_page(self):
         with self.assertRaises(ValueError):
             render_document_html(TEMPLATE, [(PRODUCT, 1)], page="A3")
+
+
+class PdfTest(SimpleTestCase):
+    def pdf(self, copies):
+        return PdfReader(io.BytesIO(html_to_pdf(render_document_html(TEMPLATE, [(PRODUCT, copies)]))))
+
+    def test_30_tags_4_pages(self):
+        r = self.pdf(30)
+        self.assertEqual(len(r.pages), 4)
+        box = r.pages[0].mediabox
+        self.assertAlmostEqual(float(box.width), 595.3, delta=1)
+        self.assertAlmostEqual(float(box.height), 841.9, delta=1)
+
+    def test_one_tag_and_text(self):
+        r = self.pdf(1)
+        self.assertEqual(len(r.pages), 1)
+        text = r.pages[0].extract_text()
+        self.assertIn("₸", text)
+        self.assertIn("Барлық", text)
+
+    def test_other_thread(self):
+        out = []
+        t = threading.Thread(target=lambda: out.append(html_to_pdf("<p>x</p>")))
+        t.start()
+        t.join()
+        self.assertTrue(out[0].startswith(b"%PDF"))
+
+    def test_no_event_loop_left(self):
+        # иначе Django в этом потоке ругается SynchronousOnlyOperation на запросы к БД
+        html_to_pdf("<p>x</p>")
+        with self.assertRaises(RuntimeError):
+            asyncio.get_running_loop()
