@@ -44,7 +44,7 @@ class _JobsViewState extends State<JobsView> {
 
   // вкладка живёт в IndexedStack: обновляем при каждом заходе
   void _onTab() {
-    if (tab.value == 2) context.read<JobsCubit>().load();
+    if (tab.value == Tabs.jobs) context.read<JobsCubit>().load();
   }
 
   @override
@@ -84,7 +84,10 @@ class _JobsViewState extends State<JobsView> {
                     return _OfflineBanner(onRetry: cubit.load);
                   }
                   final j = s.jobs[i - (s.error != null ? 1 : 0)];
-                  return JobRow(job: j, name: s.names[j.template] ?? j.title);
+                  return Appear(
+                    index: i,
+                    child: JobRow(job: j, name: s.names[j.template] ?? j.title),
+                  );
                 },
               ),
       ),

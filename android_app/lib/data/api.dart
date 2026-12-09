@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'models.dart';
-import 'stale_mock.dart';
 
 class ApiError implements Exception {
   ApiError(this.message, {this.offline = false, this.code});
@@ -73,35 +72,38 @@ class Api {
   static List _results(Object? data) =>
       data is Map ? (data['results'] as List? ?? const []) : data as List;
 
+  /// Товары с пометкой «устарел»: список и /api/products/stale/ грузятся параллельно.
   Future<List<Product>> products({String search = ''}) => _call(() async {
+    // stale грузится параллельно; ignore(), чтобы его ошибка не всплыла
+    // необработанной, если список товаров упадёт первым
+    final staleF = _stale()..ignore();
     final r = await _dio.get(
       '/api/products/',
       queryParameters: {'limit': 200, if (search.isNotEmpty) 'search': search},
     );
+    final stale = await staleF;
     return [
-      for (final j in _results(r.data)) StaleMock.apply(Product.fromJson(j), j),
+      for (final j in _results(r.data))
+        if (Product.fromJson(j) case final p) p.withStale(stale[p.id]),
     ];
   });
 
-  /// Устаревшие ценники; пока эндпоинта нет (404), берём мок по тому же контракту.
-  Future<List<Product>> staleProducts({String search = ''}) async {
+  /// Только товары с устаревшими ценниками.
+  Future<List<Product>> staleProducts({String search = ''}) async => [
+    for (final p in await products(search: search))
+      if (p.stale != null) p,
+  ];
+
+  // {id товара: Stale}; сервер без этого эндпоинта (старая версия) = ничего не устарело
+  Future<Map<String, Stale>> _stale() async {
     try {
-      return await _call(() async {
-        final r = await _dio.get(
-          '/api/products/stale/',
-          queryParameters: {
-            'limit': 200,
-            if (search.isNotEmpty) 'search': search,
-          },
-        );
-        return [for (final j in _results(r.data)) Product.fromJson(j)];
-      });
-    } on ApiError catch (e) {
-      if (e.code != 404) rethrow;
-      return [
-        for (final p in await products(search: search))
-          if (p.stale != null) p,
-      ];
+      final r = await _dio.get('/api/products/stale/');
+      return {
+        for (final j in _results(r.data)) '${j['product']}': Stale.fromJson(j)!,
+      };
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return const {};
+      rethrow;
     }
   }
 
@@ -113,7 +115,7 @@ class Api {
           '/api/products/lookup/',
           queryParameters: {'qr': qr},
         );
-        return StaleMock.apply(Product.fromJson(r.data), r.data as Map);
+        return Product.fromJson(r.data);
       });
     } on ApiError catch (e) {
       if (e.code == 404) return null;

@@ -51,7 +51,7 @@ class _ScannerViewState extends State<ScannerView> {
   }
 
   // камера работает только на своей вкладке
-  void _onTab() => tab.value == 0 ? _cam.start() : _cam.stop();
+  void _onTab() => tab.value == Tabs.scan ? _cam.start() : _cam.stop();
 
   void _onDetect(BarcodeCapture cap) {
     final code = cap.barcodes.firstOrNull?.rawValue;
@@ -80,7 +80,8 @@ class _ScannerViewState extends State<ScannerView> {
         if (!context.mounted) return;
         if (act == SheetAction.print) {
           HapticFeedback.lightImpact();
-          sel.add(p);
+          // устаревший: перепечатать столько, сколько висит
+          if (!sel.has(p.id)) sel.add(p, p.stale?.copies ?? 1);
           context.push('/print');
         } else if (act == SheetAction.more) {
           sel.add(p);

@@ -1,7 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:kcell_pricetags/data/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kcell_pricetags/data/models.dart';
-import 'package:kcell_pricetags/data/stale_mock.dart';
 import 'package:kcell_pricetags/features/products/bloc/selection_cubit.dart';
 import 'package:kcell_pricetags/features/products/view/products_page.dart';
 import 'package:kcell_pricetags/features/scanner/view/product_sheet.dart';
@@ -9,40 +10,48 @@ import 'package:mocktail/mocktail.dart';
 
 import 'helpers.dart';
 
-final staleS25 = s25.withStale(const Stale(389990, 414996));
+final staleS25 = s25.withStale(
+  const Stale(
+    old: Prices(price: 389990, base: 389990, monthly: 64998, months: 6),
+    now: Prices(price: 414996, base: 414990, monthly: 69166, months: 6),
+    copies: 3,
+  ),
+);
 
 void main() {
-  test('контракт: stale {old, new} из lookup', () {
+  test('контракт API: stale {old, new} с ценами и рассрочкой', () {
     final p = Product.fromJson({
-      'id': 'x',
-      'name': 'X',
-      'data': {'price_with_tariff': 10},
-      'stale': {'old': 9, 'new': 10},
+      'id': 'airpods',
+      'name': 'AirPods',
+      'data': {'price_with_tariff': 89988},
+      'stale': {
+        'old': {
+          'price_with_tariff': 96012,
+          'price_without_tariff': 95990,
+          'installment': {'monthly_payment': 8001, 'months': 12},
+        },
+        'new': {
+          'price_with_tariff': 89988,
+          'price_without_tariff': 89990,
+          'installment': {'monthly_payment': 7499, 'months': 12},
+        },
+      },
     });
-    expect(p.stale, const Stale(9, 10));
-    // ключ stale есть, но null: сервер говорит «актуален», мок не вмешивается
+    expect(p.stale!.old.price, 96012);
+    expect(p.stale!.now.monthly, 7499);
+    expect(staleText(p.stale!), 'было 96 012 ₸, стало 89 988 ₸');
     expect(
-      StaleMock.apply(Product.fromJson({'id': 'x', 'name': 'X'}), {
-        'stale': null,
-      }).stale,
+      Product.fromJson({'id': 'x', 'name': 'X', 'stale': null}).stale,
       isNull,
     );
   });
 
-  test('мок детерминированный: старая цена ниже текущей', () {
-    final id = ['a', 'b', 'c', 'd', 'e', 'f'].firstWhere(StaleMock.isStale);
-    final p = StaleMock.apply(
-      Product(id: id, name: 'X', price: 414996),
-      const {},
+  test('сменилась только рассрочка', () {
+    const s = Stale(
+      old: Prices(price: 100, monthly: 10, months: 12),
+      now: Prices(price: 100, monthly: 12, months: 10),
     );
-    expect(p.stale, const Stale(385996, 414996));
-    expect(
-      StaleMock.apply(
-        Product(id: id, name: 'X', price: 414996),
-        const {},
-      ).stale,
-      p.stale,
-    );
+    expect(staleText(s), 'рассрочка: было 10 x 12, стало 12 x 10');
   });
 
   testWidgets('скан устаревшего ценника: красная плашка и «Перепечатать»', (
@@ -105,7 +114,10 @@ void main() {
 
     await tester.tap(find.text('Выбрать все 1'));
     await tester.pump();
-    expect(sel.has(staleS25.id), isTrue);
+    expect(
+      sel.copiesOf(staleS25.id),
+      3,
+    ); // сколько висит, столько и перепечатать
     expect(find.text('Выбрано 1'), findsOneWidget);
   });
 
@@ -124,4 +136,32 @@ void main() {
     await tester.pump();
     expect(find.text('Все ценники актуальны'), findsOneWidget);
   });
+
+  test('ошибка сервера в списке товаров: понятное сообщение, а не ParallelWaitError', () async {
+    final dio = Dio();
+    dio.httpClientAdapter = _Status400();
+    final api = Api('http://x', dio: dio);
+    expect(
+      () => api.products(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          'Ошибка сервера (400)',
+        ),
+      ),
+    );
+  });
+}
+
+class _Status400 implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions o,
+    Stream<List<int>>? body,
+    Future<void>? cancel,
+  ) async => ResponseBody.fromString('Bad Request', 400);
+
+  @override
+  void close({bool force = false}) {}
 }

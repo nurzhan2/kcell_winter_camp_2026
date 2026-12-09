@@ -2,18 +2,53 @@ import 'package:equatable/equatable.dart';
 
 num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
 
-/// Цена на напечатанном ценнике (old) разошлась с текущей (new).
+/// Цены на последнем напечатанном ценнике (old) разошлись с текущими (now).
+/// old/new: {price_with_tariff, price_without_tariff, installment}, как в API.
 class Stale extends Equatable {
-  const Stale(this.old, this.now);
+  const Stale({required this.old, required this.now, this.copies = 1});
 
-  static Stale? fromJson(Object? j) =>
-      j is Map ? Stale(_n(j['old']), _n(j['new'])) : null;
+  static Stale? fromJson(Object? j) => j is Map
+      ? Stale(
+          old: Prices.fromJson(j['old']),
+          now: Prices.fromJson(j['new']),
+          copies: j['copies'] == null ? 1 : _n(j['copies']).toInt(),
+        )
+      : null;
 
-  final num old;
-  final num now;
+  final Prices old;
+  final Prices now;
+  final int copies; // столько висит на полке, столько и перепечатать
 
   @override
-  List<Object?> get props => [old, now];
+  List<Object?> get props => [old, now, copies];
+}
+
+class Prices extends Equatable {
+  const Prices({
+    this.price = 0,
+    this.base = 0,
+    this.monthly = 0,
+    this.months = 0,
+  });
+
+  factory Prices.fromJson(Object? j) {
+    final m = j is Map ? j : const {};
+    final inst = m['installment'] is Map ? m['installment'] as Map : const {};
+    return Prices(
+      price: _n(m['price_with_tariff']),
+      base: _n(m['price_without_tariff']),
+      monthly: _n(inst['monthly_payment']),
+      months: _n(inst['months']).toInt(),
+    );
+  }
+
+  final num price;
+  final num base;
+  final num monthly;
+  final int months;
+
+  @override
+  List<Object?> get props => [price, base, monthly, months];
 }
 
 class Product extends Equatable {

@@ -13,23 +13,111 @@ abstract final class Brand {
   static const line = Color(0xFFE6E3EB);
 }
 
+// Тёмная тема приложения, agents/HERO.md
+abstract final class Night {
+  static const bg = Color(0xFF0E0612);
+  static const surface = Color(0xFF1C1420);
+  static const raised = Color(0xFF251A2B);
+  static const text = Color(0xFFF3EEF7);
+  static const muted = Color(0xFFA99BB5);
+  static const line = Color(0xFF33283A);
+  static const kicker = Color(0xFFF49BC1);
+}
+
+/// Цвета, которых нет в ColorScheme: статусы с ценников и hero.
+@immutable
+class KcellColors extends ThemeExtension<KcellColors> {
+  const KcellColors({
+    required this.success,
+    required this.warning,
+    required this.danger,
+    required this.plate,
+    required this.heroBg,
+    required this.kicker,
+    required this.nav,
+  });
+
+  static const night = KcellColors(
+    success: Brand.lime,
+    warning: Brand.orange,
+    danger: Brand.crimson,
+    plate: Brand.purple,
+    heroBg: Night.bg,
+    kicker: Night.kicker,
+    nav: Color(0xEB1C1420), // #1C1420 92%
+  );
+
+  static const day = KcellColors(
+    success: Brand.lime,
+    warning: Brand.orange,
+    danger: Brand.crimson,
+    plate: Brand.purple,
+    heroBg: Night.bg,
+    kicker: Night.kicker,
+    nav: Colors.white,
+  );
+
+  final Color success, warning, danger, plate, heroBg, kicker, nav;
+
+  @override
+  KcellColors copyWith({
+    Color? success,
+    Color? warning,
+    Color? danger,
+    Color? plate,
+    Color? heroBg,
+    Color? kicker,
+    Color? nav,
+  }) => KcellColors(
+    success: success ?? this.success,
+    warning: warning ?? this.warning,
+    danger: danger ?? this.danger,
+    plate: plate ?? this.plate,
+    heroBg: heroBg ?? this.heroBg,
+    kicker: kicker ?? this.kicker,
+    nav: nav ?? this.nav,
+  );
+
+  @override
+  KcellColors lerp(KcellColors? o, double t) => o == null
+      ? this
+      : KcellColors(
+          success: Color.lerp(success, o.success, t)!,
+          warning: Color.lerp(warning, o.warning, t)!,
+          danger: Color.lerp(danger, o.danger, t)!,
+          plate: Color.lerp(plate, o.plate, t)!,
+          heroBg: Color.lerp(heroBg, o.heroBg, t)!,
+          kicker: Color.lerp(kicker, o.kicker, t)!,
+          nav: Color.lerp(nav, o.nav, t)!,
+        );
+}
+
+extension KcellTheme on BuildContext {
+  KcellColors get kc =>
+      Theme.of(this).extension<KcellColors>() ?? KcellColors.night;
+}
+
 const tabular = [FontFeature.tabularFigures()];
 
 ThemeData buildTheme(Brightness b) {
   final dark = b == Brightness.dark;
   final scheme = ColorScheme.fromSeed(seedColor: Brand.purple, brightness: b)
       .copyWith(
-        primary: dark ? const Color(0xFFC08AEB) : Brand.purple,
-        onPrimary: dark ? const Color(0xFF2A0A44) : Colors.white,
-        secondary: dark ? const Color(0xFFB79AD6) : Brand.deep,
+        primary: Brand.purple,
+        onPrimary: Colors.white,
+        secondary: dark ? Brand.crimson : Brand.deep,
+        onSecondary: Colors.white,
         tertiary: Brand.lime,
         onTertiary: Brand.text,
         error: Brand.crimson,
-        surface: dark ? const Color(0xFF1B1722) : Colors.white,
-        onSurface: dark ? const Color(0xFFEDEAF2) : Brand.text,
-        onSurfaceVariant: dark ? const Color(0xFFA9A2B6) : Brand.muted,
-        outlineVariant: dark ? const Color(0xFF2E2838) : Brand.line,
-        surfaceContainerLowest: dark ? const Color(0xFF121016) : Brand.bg,
+        surface: dark ? Night.surface : Colors.white,
+        onSurface: dark ? Night.text : Brand.text,
+        onSurfaceVariant: dark ? Night.muted : Brand.muted,
+        outline: dark ? Night.line : Brand.line,
+        outlineVariant: dark ? Night.line : Brand.line,
+        surfaceContainerLowest: dark ? Night.bg : Brand.bg,
+        surfaceContainer: dark ? Night.raised : const Color(0xFFF0EEF3),
+        surfaceContainerHigh: dark ? Night.raised : const Color(0xFFEAE7EE),
       );
 
   // 4 размера: 22 / 16 / 14 / 12
@@ -65,6 +153,8 @@ ThemeData buildTheme(Brightness b) {
 
   return ThemeData(
     useMaterial3: true,
+    brightness: b,
+    extensions: [dark ? KcellColors.night : KcellColors.day],
     colorScheme: scheme,
     textTheme: text,
     scaffoldBackgroundColor: scheme.surfaceContainerLowest,
