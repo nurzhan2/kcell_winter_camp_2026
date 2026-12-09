@@ -13,6 +13,7 @@ router.register("print-jobs", views.PrintJobViewSet)
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("healthz", views.healthz, name="healthz"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/print/", views.print_pdf, name="print"),

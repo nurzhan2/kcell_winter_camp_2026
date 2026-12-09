@@ -51,6 +51,20 @@ class PageTests(APITestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertEqual(self.client.get("/dashboard/").status_code, 404)
 
+    def test_healthz(self):
+        self.assertEqual(self.client.get("/healthz").json(), {"db": "ok", "redis": "skipped"})
+
+    @override_settings(REDIS_URL="redis://127.0.0.1:1/0")
+    def test_healthz_redis_down(self):
+        r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()["db"]), (503, "ok"))
+        self.assertTrue(r.json()["redis"].startswith("error"))
+
+    def test_api_request_logged(self):
+        with self.assertLogs("core.http", "INFO") as logs:
+            self.client.get("/api/products/")
+        self.assertIn("duration_ms=", logs.output[0])
+
 
 class SeedTests(APITestCase):
     def test_seed_idempotent(self):

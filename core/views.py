@@ -3,8 +3,8 @@ import logging
 import time
 
 from django.conf import settings
-from django.db import transaction
-from django.http import FileResponse, HttpResponse
+from django.db import connection, transaction
+from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action, api_view
@@ -177,3 +177,24 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         if job.status != PrintJob.Status.DONE:
             return Response({"errors": [f"задание в статусе {job.status}"]}, status.HTTP_409_CONFLICT)
         return FileResponse(job.file.open("rb"), content_type="application/pdf", filename=f"{job.id}.pdf")
+
+
+def healthz(request):
+    res, ok = {}, True
+    try:
+        with connection.cursor() as c:
+            c.execute("SELECT 1")
+        res["db"] = "ok"
+    except Exception as e:
+        res["db"], ok = f"error: {e}", False
+    if settings.REDIS_URL:
+        import redis
+
+        try:
+            redis.Redis.from_url(settings.REDIS_URL, socket_timeout=1, socket_connect_timeout=1).ping()
+            res["redis"] = "ok"
+        except Exception as e:
+            res["redis"], ok = f"error: {e}", False
+    else:
+        res["redis"] = "skipped"
+    return JsonResponse(res, status=200 if ok else 503)
