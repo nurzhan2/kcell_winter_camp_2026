@@ -1,6 +1,8 @@
 // Общее состояние редактора и обёртка над API (реальный или мок)
 window.ED = {
-  USE_MOCK: localStorage.getItem('ed_mock') === '1',
+  DEBUG: new URLSearchParams(location.search).get('debug') === '1',
+  USE_MOCK: false,
+  DEFAULT_PRODUCT: 'apple-iphone-18-pro-max-256-burgundy',
   tpl: null,        // редактируемый черновик
   isNew: false,
   dirty: false,
@@ -12,6 +14,8 @@ window.ED = {
   on(ev, fn) { (this.hooks[ev] = this.hooks[ev] || []).push(fn); },
   emit(ev, ...a) { (this.hooks[ev] || []).forEach((f) => f(...a)); },
 };
+
+ED.USE_MOCK = ED.DEBUG && localStorage.getItem('ed_mock') === '1'; // мок только в режиме ?debug=1
 
 ED.api = async function (method, url, body, opts = {}) {
   if (ED.USE_MOCK) return MOCK.request(method, url, body);

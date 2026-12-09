@@ -90,7 +90,8 @@
   ED.api('GET', '/api/products/').then((d) => {
     ED.products = rows(d);
     ED.products.forEach((p) => sel.add(new Option(p.name, p.id)));
-    ED.product = ED.products[0];
+    ED.product = ED.products.find((p) => p.id === ED.DEFAULT_PRODUCT) || ED.products[0];
+    sel.value = ED.product ? ED.product.id : '';
     ED.emit('product');
     update();
   }).catch(() => { note.textContent = 'товары не загрузились'; });

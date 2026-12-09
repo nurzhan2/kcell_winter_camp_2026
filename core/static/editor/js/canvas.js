@@ -12,21 +12,41 @@
 
   function touch() { ED.dirty = true; ED.emit('change'); }
 
+  const ADD = [
+    ['text', 'title', 'Текст', 'T'],
+    ['rect', 'crop_square', 'Прямоугольник', 'R'],
+    ['circle', 'circle', 'Круг', 'O'],
+    ['qr', 'qr_code_2', 'QR', 'Q'],
+    ['image', 'image', 'Картинка', 'I'],
+  ];
+
+  function tool(label, icon, tip, fn, cls) {
+    const b = document.createElement('button');
+    b.className = 'btn tool ' + (cls || '');
+    b.dataset.tip = tip;
+    b.setAttribute('aria-label', tip);
+    b.innerHTML = '<span class="ms"></span>' + (label ? '<span class="tl"></span>' : '');
+    b.firstChild.textContent = icon;
+    if (label) b.lastChild.textContent = label;
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  }
+
+  function sep() {
+    const s = document.createElement('span');
+    s.className = 'sep';
+    bar.appendChild(s);
+  }
+
   function buildBar() {
     bar.innerHTML = '';
-    const add = (label, fn, cls) => {
-      const b = document.createElement('button');
-      b.className = 'btn ' + (cls || '');
-      b.textContent = label;
-      b.onclick = fn;
-      bar.appendChild(b);
-      return b;
-    };
-    ['text', 'rect', 'circle', 'qr', 'image'].forEach((t) => add('+ ' + t, () => addEl(t)));
-    add('↶', () => ED.undo()).title = 'Отменить (Ctrl+Z)';
-    add('↷', () => ED.redo()).title = 'Повторить (Ctrl+Y)';
-    add('Дубль', dup).title = 'Дублировать (Ctrl+D)';
-    add('Удалить', delSel, 'danger');
+    ADD.forEach(([t, icon, label, key]) => tool(label, icon, `${label} (${key})`, () => addEl(t)));
+    sep();
+    tool('', 'undo', 'Отменить (Ctrl+Z)', () => ED.undo());
+    tool('', 'redo', 'Повторить (Ctrl+Y)', () => ED.redo());
+    tool('', 'content_copy', 'Дублировать (Ctrl+D)', dup);
+    tool('', 'delete', 'Удалить (Del)', delSel, 'danger');
     const sp = document.createElement('span');
     sp.className = 'grow';
     bar.appendChild(sp);
@@ -254,6 +274,13 @@
       if (n) { place(n, e); paint(n, e); }
     });
   }
+
+  // T/R/O/Q/I добавляют элемент
+  document.addEventListener('keydown', (ev) => {
+    if (!ED.tpl || ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
+    const hit = ADD.find((a) => a[3].toLowerCase() === ev.key.toLowerCase());
+    if (hit) { ev.preventDefault(); addEl(hit[0]); }
+  });
 
   document.addEventListener('keydown', (ev) => {
     if (!ED.tpl || !ED.sel || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;

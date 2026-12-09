@@ -112,6 +112,24 @@
     box.appendChild(u);
   }
 
+  const KEYS = [['T R O Q I', 'добавить элемент'], ['← ↑ ↓ →', 'сдвиг 0,5 мм (Shift: 5)'], ['Alt', 'без привязки'],
+    ['Ctrl+D', 'дублировать'], ['Ctrl+Z / Y', 'отмена / повтор'], ['Del', 'удалить'], ['Ctrl+S', 'сохранить']];
+
+  function hint() {
+    const d = document.createElement('div');
+    d.className = 'hint';
+    d.innerHTML = '<span class="ms">ads_click</span><b>Выберите элемент на холсте</b><p class="muted">Или добавьте новый кнопками над холстом.</p><dl></dl>';
+    const dl = d.querySelector('dl');
+    KEYS.forEach(([k, t]) => {
+      const dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.innerHTML = '<kbd></kbd>';
+      dt.firstChild.textContent = k;
+      dd.textContent = t;
+      dl.append(dt, dd);
+    });
+    return d;
+  }
+
   function draw() {
     box.innerHTML = '';
     const t = ED.tpl;
@@ -126,10 +144,7 @@
 
     const e = ED.sel && cur();
     if (!e) {
-      const p = document.createElement('p');
-      p.className = 'muted';
-      p.textContent = 'Выберите элемент на холсте';
-      box.appendChild(p);
+      box.appendChild(hint());
       return;
     }
     section(`Элемент: ${e.type}`);
