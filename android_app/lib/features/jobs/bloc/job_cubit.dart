@@ -12,7 +12,13 @@ import '../../../data/store.dart';
 enum Phase { waiting, downloading, ready, failed, error }
 
 class JobState extends Equatable {
-  const JobState({this.phase = Phase.waiting, this.job, this.pdf, this.file, this.error});
+  const JobState({
+    this.phase = Phase.waiting,
+    this.job,
+    this.pdf,
+    this.file,
+    this.error,
+  });
 
   final Phase phase;
   final PrintJob? job;
@@ -20,23 +26,38 @@ class JobState extends Equatable {
   final File? file;
   final ApiError? error;
 
-  JobState copy({Phase? phase, PrintJob? job, Uint8List? pdf, File? file, ApiError? error}) =>
-      JobState(
-        phase: phase ?? this.phase,
-        job: job ?? this.job,
-        pdf: pdf ?? this.pdf,
-        file: file ?? this.file,
-        error: error,
-      );
+  JobState copy({
+    Phase? phase,
+    PrintJob? job,
+    Uint8List? pdf,
+    File? file,
+    ApiError? error,
+  }) => JobState(
+    phase: phase ?? this.phase,
+    job: job ?? this.job,
+    pdf: pdf ?? this.pdf,
+    file: file ?? this.file,
+    error: error,
+  );
 
   @override
-  List<Object?> get props => [phase, job, pdf?.length, file?.path, error?.message];
+  List<Object?> get props => [
+    phase,
+    job,
+    pdf?.length,
+    file?.path,
+    error?.message,
+  ];
 }
 
 /// Опрашивает задание до готовности и скачивает PDF.
 class JobCubit extends Cubit<JobState> {
-  JobCubit(this.api, this.store, this.id, {this.every = const Duration(milliseconds: 500)})
-      : super(JobState(job: store.jobs.where((j) => j.id == id).firstOrNull));
+  JobCubit(
+    this.api,
+    this.store,
+    this.id, {
+    this.every = const Duration(milliseconds: 500),
+  }) : super(JobState(job: store.jobs.where((j) => j.id == id).firstOrNull));
 
   final Api api;
   final Store store;
@@ -62,7 +83,8 @@ class JobCubit extends Cubit<JobState> {
         if (isClosed) return;
         await store.saveJob(job);
         emit(state.copy(phase: Phase.waiting, job: job));
-        if (job.status == JobStatus.failed) return emit(state.copy(phase: Phase.failed));
+        if (job.status == JobStatus.failed)
+          return emit(state.copy(phase: Phase.failed));
         if (job.status == JobStatus.done) return await _download();
         await Future.delayed(every);
       }
@@ -73,7 +95,9 @@ class JobCubit extends Cubit<JobState> {
 
   Future<void> _download() async {
     emit(state.copy(phase: Phase.downloading));
-    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/pdf');
+    final dir = Directory(
+      '${(await getApplicationDocumentsDirectory()).path}/pdf',
+    );
     final file = File('${dir.path}/$id.pdf');
     final Uint8List bytes;
     if (await file.exists()) {
@@ -91,7 +115,10 @@ class JobCubit extends Cubit<JobState> {
   /// Кладёт PDF в «Загрузки»; если нельзя, в папку приложения. Возвращает путь.
   Future<String> save() async {
     final bytes = state.pdf!;
-    for (final dir in ['/storage/emulated/0/Download', (await getExternalStorageDirectory())?.path]) {
+    for (final dir in [
+      '/storage/emulated/0/Download',
+      (await getExternalStorageDirectory())?.path,
+    ]) {
       if (dir == null) continue;
       try {
         final f = File('$dir/$fileName');

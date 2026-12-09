@@ -18,9 +18,9 @@ class ProductsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (c) => ProductsCubit(c.read<Api>())..load(),
-        child: const ProductsView(),
-      );
+    create: (c) => ProductsCubit(c.read<Api>())..load(),
+    child: const ProductsView(),
+  );
 }
 
 class ProductsView extends StatefulWidget {
@@ -43,8 +43,10 @@ class _ProductsViewState extends State<ProductsView> {
 
   void _search(String v) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300),
-        () => context.read<ProductsCubit>().load(query: v.trim()));
+    _debounce = Timer(
+      const Duration(milliseconds: 300),
+      () => context.read<ProductsCubit>().load(query: v.trim()),
+    );
   }
 
   @override
@@ -86,32 +88,40 @@ class _ProductsViewState extends State<ProductsView> {
         onRefresh: () => context.read<ProductsCubit>().load(),
         child: switch (s.load) {
           Load.loading => ListView.separated(
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: 8,
-              separatorBuilder: (_, _) => const Divider(indent: 16),
-              itemBuilder: (_, i) => BoneRow(wide: i.isEven),
-            ),
-          Load.error => ListView(children: [
-              MessageView.error(s.error!.message,
-                  offline: s.error!.offline,
-                  onRetry: () => context.read<ProductsCubit>().load()),
-            ]),
-          Load.ready when s.items.isEmpty => ListView(children: [
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: 8,
+            separatorBuilder: (_, _) => const Divider(indent: 16),
+            itemBuilder: (_, i) => BoneRow(wide: i.isEven),
+          ),
+          Load.error => ListView(
+            children: [
+              MessageView.error(
+                s.error!.message,
+                offline: s.error!.offline,
+                onRetry: () => context.read<ProductsCubit>().load(),
+              ),
+            ],
+          ),
+          Load.ready when s.items.isEmpty => ListView(
+            children: [
               MessageView(
                 icon: Icons.search_off_rounded,
                 title: s.query.isEmpty ? 'Товаров пока нет' : 'Ничего не нашли',
-                text: s.query.isEmpty ? 'Загрузите каталог на сервере' : 'Проверьте запрос «${s.query}»',
+                text: s.query.isEmpty
+                    ? 'Загрузите каталог на сервере'
+                    : 'Проверьте запрос «${s.query}»',
               ),
-            ]),
+            ],
+          ),
           Load.ready => ListView.separated(
-              padding: const EdgeInsets.only(bottom: 16),
-              itemCount: s.items.length,
-              separatorBuilder: (_, _) => const Divider(indent: 64),
-              itemBuilder: (_, i) => ProductRow(
-                product: s.items[i],
-                copies: sel.copiesOf(s.items[i].id),
-              ),
+            padding: const EdgeInsets.only(bottom: 16),
+            itemCount: s.items.length,
+            separatorBuilder: (_, _) => const Divider(indent: 64),
+            itemBuilder: (_, i) => ProductRow(
+              product: s.items[i],
+              copies: sel.copiesOf(s.items[i].id),
             ),
+          ),
         },
       ),
       bottomNavigationBar: sel.state.isEmpty ? null : const SelectionBar(),
@@ -149,25 +159,40 @@ class ProductRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(product.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: t.textTheme.bodyLarge),
+                    Text(
+                      product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.bodyLarge,
+                    ),
                     const SizedBox(height: 4),
-                    Row(children: [
-                      Text(f.price(product.price, product.currency),
+                    Row(
+                      children: [
+                        Text(
+                          f.price(product.price, product.currency),
                           style: t.textTheme.bodyMedium!.copyWith(
-                              fontWeight: FontWeight.w700, fontFeatures: tabular)),
-                      if (product.hasInstallment) ...[
-                        const SizedBox(width: 8),
-                        InstallmentChip(monthly: product.monthly, months: product.months),
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: tabular,
+                          ),
+                        ),
+                        if (product.hasInstallment) ...[
+                          const SizedBox(width: 8),
+                          InstallmentChip(
+                            monthly: product.monthly,
+                            months: product.months,
+                          ),
+                        ],
                       ],
-                    ]),
+                    ),
                   ],
                 ),
               ),
             ),
-            if (on) CopiesStepper(value: copies, onChanged: (n) => sel.setCopies(product.id, n)),
+            if (on)
+              CopiesStepper(
+                value: copies,
+                onChanged: (n) => sel.setCopies(product.id, n),
+              ),
           ],
         ),
       ),
@@ -177,7 +202,11 @@ class ProductRow extends StatelessWidget {
 
 /// Копии: − n +
 class CopiesStepper extends StatelessWidget {
-  const CopiesStepper({super.key, required this.value, required this.onChanged});
+  const CopiesStepper({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
 
   final int value;
   final ValueChanged<int> onChanged;
@@ -191,22 +220,30 @@ class CopiesStepper extends StatelessWidget {
         IconButton(
           tooltip: 'Меньше',
           visualDensity: VisualDensity.compact,
-          icon: Icon(value == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded),
+          icon: Icon(
+            value == 1 ? Icons.delete_outline_rounded : Icons.remove_rounded,
+          ),
           onPressed: () => onChanged(value - 1),
         ),
         SizedBox(
           width: 28,
-          child: Text('$value',
-              key: const ValueKey('copies'),
-              textAlign: TextAlign.center,
-              style: t.textTheme.titleMedium!
-                  .copyWith(fontWeight: FontWeight.w700, fontFeatures: tabular)),
+          child: Text(
+            '$value',
+            key: const ValueKey('copies'),
+            textAlign: TextAlign.center,
+            style: t.textTheme.titleMedium!.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: tabular,
+            ),
+          ),
         ),
         IconButton(
           tooltip: 'Больше',
           visualDensity: VisualDensity.compact,
           icon: const Icon(Icons.add_rounded),
-          onPressed: value >= SelectionCubit.maxCopies ? null : () => onChanged(value + 1),
+          onPressed: value >= SelectionCubit.maxCopies
+              ? null
+              : () => onChanged(value + 1),
         ),
       ],
     );
@@ -227,7 +264,10 @@ class SelectionBar extends StatelessWidget {
         top: false,
         child: Container(
           decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: t.colorScheme.outlineVariant))),
+            border: Border(
+              top: BorderSide(color: t.colorScheme.outlineVariant),
+            ),
+          ),
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Row(
             children: [
@@ -237,9 +277,12 @@ class SelectionBar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Выбрано $n', style: t.textTheme.titleMedium),
-                    Text('$total ${f.plural(total, 'ценник', 'ценника', 'ценников')}',
-                        style: t.textTheme.bodySmall!
-                            .copyWith(color: t.colorScheme.onSurfaceVariant)),
+                    Text(
+                      '$total ${f.plural(total, 'ценник', 'ценника', 'ценников')}',
+                      style: t.textTheme.bodySmall!.copyWith(
+                        color: t.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),

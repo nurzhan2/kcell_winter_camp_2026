@@ -7,7 +7,12 @@ import '../../../data/store.dart';
 enum Health { unknown, checking, ok, fail }
 
 class SettingsState extends Equatable {
-  const SettingsState({required this.base, this.health = Health.unknown, this.info = const {}, this.error});
+  const SettingsState({
+    required this.base,
+    this.health = Health.unknown,
+    this.info = const {},
+    this.error,
+  });
 
   final String base;
   final Health health;
@@ -39,7 +44,9 @@ class SettingsCubit extends Cubit<SettingsState> {
       final info = await api.health();
       emit(SettingsState(base: state.base, health: Health.ok, info: info));
     } on ApiError catch (e) {
-      emit(SettingsState(base: state.base, health: Health.fail, error: e.message));
+      emit(
+        SettingsState(base: state.base, health: Health.fail, error: e.message),
+      );
     }
   }
 }

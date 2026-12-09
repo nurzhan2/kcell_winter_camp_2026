@@ -12,11 +12,11 @@ String money(num v) {
 }
 
 String symbol(String cur) => switch (cur.toUpperCase()) {
-      'KZT' => '₸',
-      'RUB' => '₽',
-      'USD' => r'$',
-      _ => cur,
-    };
+  'KZT' => '₸',
+  'RUB' => '₽',
+  'USD' => r'$',
+  _ => cur,
+};
 
 String price(num v, [String cur = 'KZT']) => '${money(v)}$_nbsp${symbol(cur)}';
 

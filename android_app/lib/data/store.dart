@@ -22,7 +22,8 @@ class Store {
 
   Future<void> saveJob(PrintJob j) {
     final list = [j, ...jobs.where((x) => x.id != j.id)].take(100);
-    return _p.setStringList(
-        'jobs', [for (final x in list) jsonEncode(x.toJson())]);
+    return _p.setStringList('jobs', [
+      for (final x in list) jsonEncode(x.toJson()),
+    ]);
   }
 }

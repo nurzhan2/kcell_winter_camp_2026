@@ -17,9 +17,9 @@ class JobsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (c) => JobsCubit(c.read<Api>(), c.read<Store>())..load(),
-        child: const JobsView(),
-      );
+    create: (c) => JobsCubit(c.read<Api>(), c.read<Store>())..load(),
+    child: const JobsView(),
+  );
 }
 
 class JobsView extends StatefulWidget {
@@ -56,27 +56,37 @@ class _JobsViewState extends State<JobsView> {
       body: RefreshIndicator(
         onRefresh: cubit.load,
         child: s.jobs.isEmpty
-            ? ListView(children: [
-                if (s.loading)
-                  for (var i = 0; i < 6; i++) BoneRow(wide: i.isOdd)
-                else if (s.error != null)
-                  MessageView.error(s.error!.message, offline: s.error!.offline, onRetry: cubit.load)
-                else
-                  MessageView(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Заданий пока нет',
-                    text: 'Сформируйте PDF на вкладке «Товары» или через сканер',
-                    action: 'К товарам',
-                    onAction: () => context.go('/products'),
-                  ),
-              ])
+            ? ListView(
+                children: [
+                  if (s.loading)
+                    for (var i = 0; i < 6; i++) BoneRow(wide: i.isOdd)
+                  else if (s.error != null)
+                    MessageView.error(
+                      s.error!.message,
+                      offline: s.error!.offline,
+                      onRetry: cubit.load,
+                    )
+                  else
+                    MessageView(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Заданий пока нет',
+                      text: 'Сформируйте PDF на вкладке «Товары» или через сканер',
+                      action: 'К товарам',
+                      onAction: () => context.go('/products'),
+                    ),
+                ],
+              )
             : ListView.separated(
                 itemCount: s.jobs.length + (s.error != null ? 1 : 0),
                 separatorBuilder: (_, _) => const Divider(indent: 16),
                 itemBuilder: (_, i) {
-                  if (s.error != null && i == 0) return _OfflineBanner(onRetry: cubit.load);
+                  if (s.error != null && i == 0)
+                    return _OfflineBanner(onRetry: cubit.load);
                   final j = s.jobs[i - (s.error != null ? 1 : 0)];
-                  return JobRow(job: j, name: s.names[j.template] ?? j.template);
+                  return JobRow(
+                    job: j,
+                    name: s.names[j.template] ?? j.template,
+                  );
                 },
               ),
       ),
@@ -93,7 +103,10 @@ class _OfflineBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     return ListTile(
-      leading: Icon(Icons.cloud_off_rounded, color: t.colorScheme.onSurfaceVariant),
+      leading: Icon(
+        Icons.cloud_off_rounded,
+        color: t.colorScheme.onSurfaceVariant,
+      ),
       title: const Text('Офлайн: показана история с телефона'),
       trailing: TextButton(onPressed: onRetry, child: const Text('Повторить')),
     );
@@ -111,8 +124,10 @@ class JobRow extends StatelessWidget {
     final t = Theme.of(context);
     final j = job;
     final meta = [
-      if (j.tags > 0) '${j.tags} ${f.plural(j.tags, 'ценник', 'ценника', 'ценников')}',
-      if (j.pages > 0) '${j.pages} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
+      if (j.tags > 0)
+        '${j.tags} ${f.plural(j.tags, 'ценник', 'ценника', 'ценников')}',
+      if (j.pages > 0)
+        '${j.pages} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
       f.hhmm(j.created),
     ].where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
@@ -128,18 +143,28 @@ class JobRow extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Flexible(
-                        child: Text(name,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyLarge),
-                      ),
-                      const SizedBox(width: 8),
-                      jobBadge(j.status),
-                    ]),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: t.textTheme.bodyLarge,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        jobBadge(j.status),
+                      ],
+                    ),
                     const SizedBox(height: 4),
-                    Text(meta,
-                        style: t.textTheme.bodySmall!.copyWith(
-                            color: t.colorScheme.onSurfaceVariant, fontFeatures: tabular)),
+                    Text(
+                      meta,
+                      style: t.textTheme.bodySmall!.copyWith(
+                        color: t.colorScheme.onSurfaceVariant,
+                        fontFeatures: tabular,
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -62,12 +62,12 @@ class TagTemplate extends Equatable {
   });
 
   factory TagTemplate.fromJson(Map<String, dynamic> j) => TagTemplate(
-        slug: '${j['slug']}',
-        name: '${j['name'] ?? j['slug']}',
-        width: _mm(j['width_mm'] ?? j['width']),
-        height: _mm(j['height_mm'] ?? j['height']),
-        version: _n(j['version']).toInt(),
-      );
+    slug: '${j['slug']}',
+    name: '${j['name'] ?? j['slug']}',
+    width: _mm(j['width_mm'] ?? j['width']),
+    height: _mm(j['height_mm'] ?? j['height']),
+    version: _n(j['version']).toInt(),
+  );
 
   final String slug;
   final String name;
@@ -105,24 +105,26 @@ class PrintJob extends Equatable {
   });
 
   factory PrintJob.fromJson(Map<String, dynamic> j) => PrintJob(
-        id: '${j['id']}',
-        status: parseStatus('${j['status']}'),
-        template: '${j['template'] ?? ''}',
-        pages: _n(j['pages']).toInt(),
-        tags: _n(j['tags']).toInt(),
-        durationMs: _n(j['duration_ms']).toInt(),
-        error: '${j['error'] ?? ''}',
-        created: DateTime.tryParse('${j['created_at']}')?.toLocal(),
-      );
+    id: '${j['id']}',
+    status: parseStatus('${j['status']}'),
+    template: '${j['template'] ?? ''}',
+    pages: _n(j['pages']).toInt(),
+    tags: _n(j['tags']).toInt(),
+    durationMs: _n(j['duration_ms']).toInt(),
+    error: '${j['error'] ?? ''}',
+    created: DateTime.tryParse('${j['created_at']}')?.toLocal(),
+  );
 
   static JobStatus parseStatus(String s) => switch (s) {
-        'done' || 'finished' || 'success' || 'ready' || 'completed' =>
-          JobStatus.done,
-        'failed' || 'error' => JobStatus.failed,
-        'running' || 'started' || 'rendering' || 'processing' =>
-          JobStatus.running,
-        _ => JobStatus.queued,
-      };
+    'done' ||
+    'finished' ||
+    'success' ||
+    'ready' ||
+    'completed' => JobStatus.done,
+    'failed' || 'error' => JobStatus.failed,
+    'running' || 'started' || 'rendering' || 'processing' => JobStatus.running,
+    _ => JobStatus.queued,
+  };
 
   final String id;
   final JobStatus status;
@@ -136,19 +138,27 @@ class PrintJob extends Equatable {
   bool get finished => status == JobStatus.done || status == JobStatus.failed;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'status': status.name,
-        'template': template,
-        'pages': pages,
-        'tags': tags,
-        'duration_ms': durationMs,
-        'error': error,
-        'created_at': created?.toUtc().toIso8601String(),
-      };
+    'id': id,
+    'status': status.name,
+    'template': template,
+    'pages': pages,
+    'tags': tags,
+    'duration_ms': durationMs,
+    'error': error,
+    'created_at': created?.toUtc().toIso8601String(),
+  };
 
   @override
-  List<Object?> get props =>
-      [id, status, template, pages, tags, durationMs, error, created];
+  List<Object?> get props => [
+    id,
+    status,
+    template,
+    pages,
+    tags,
+    durationMs,
+    error,
+    created,
+  ];
 }
 
 class PrintRequest extends Equatable {
@@ -167,15 +177,15 @@ class PrintRequest extends Equatable {
   int get total => items.values.fold(0, (a, b) => a + b);
 
   Map<String, dynamic> toJson() => {
-        'template': template,
-        'items': [
-          for (final e in items.entries) {'product': e.key, 'copies': e.value},
-        ],
-        'page': page,
-        'margin_mm': 8,
-        'gap_mm': 2,
-        'cut_marks': cutMarks,
-      };
+    'template': template,
+    'items': [
+      for (final e in items.entries) {'product': e.key, 'copies': e.value},
+    ],
+    'page': page,
+    'margin_mm': 8,
+    'gap_mm': 2,
+    'cut_marks': cutMarks,
+  };
 
   @override
   List<Object?> get props => [template, items, page, cutMarks];

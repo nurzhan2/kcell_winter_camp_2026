@@ -31,8 +31,10 @@ class SelectionCubit extends Cubit<List<Line>> {
 
   void toggle(Product p) => has(p.id) ? remove(p.id) : add(p);
 
-  void remove(String id) =>
-      emit([for (final l in state) if (l.product.id != id) l]);
+  void remove(String id) => emit([
+    for (final l in state)
+      if (l.product.id != id) l,
+  ]);
 
   void setCopies(String id, int n) {
     if (n <= 0) return remove(id);

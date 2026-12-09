@@ -17,9 +17,9 @@ class ScannerPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (c) => ScannerCubit(c.read<Api>()),
-        child: const ScannerView(),
-      );
+    create: (c) => ScannerCubit(c.read<Api>()),
+    child: const ScannerView(),
+  );
 }
 
 class ScannerView extends StatefulWidget {
@@ -84,15 +84,22 @@ class _ScannerViewState extends State<ScannerView> {
         } else if (act == SheetAction.more) {
           sel.add(p);
           final n = sel.state.length;
-          snack(context, 'Добавлено. В пачке $n ${f.plural(n, 'товар', 'товара', 'товаров')}');
+          snack(
+            context,
+            'Добавлено. В пачке $n ${f.plural(n, 'товар', 'товара', 'товаров')}',
+          );
         }
         cubit.reset();
       case ScanStatus.notFound:
         snack(context, 'Товар с этим QR не найден');
         cubit.reset();
       case ScanStatus.error:
-        snack(context, s.error!.message,
-            action: 'Повторить', onAction: () => cubit.lookup(s.code));
+        snack(
+          context,
+          s.error!.message,
+          action: 'Повторить',
+          onAction: () => cubit.lookup(s.code),
+        );
         cubit.reset();
       default:
     }
@@ -110,8 +117,9 @@ class _ScannerViewState extends State<ScannerView> {
   @override
   Widget build(BuildContext context) {
     final n = context.select((SelectionCubit c) => c.state.length);
-    final looking =
-        context.select((ScannerCubit c) => c.state.status == ScanStatus.looking);
+    final looking = context.select(
+      (ScannerCubit c) => c.state.status == ScanStatus.looking,
+    );
     return BlocListener<ScannerCubit, ScanState>(
       listener: _onState,
       child: AnnotatedRegion(
@@ -126,7 +134,9 @@ class _ScannerViewState extends State<ScannerView> {
                 onDetect: _onDetect,
                 errorBuilder: (_, e) => _CameraError(e, onManual: _manual),
               ),
-              IgnorePointer(child: CustomPaint(painter: _Frame(busy: looking))),
+              IgnorePointer(
+                child: CustomPaint(painter: _Frame(busy: looking)),
+              ),
               SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
@@ -136,11 +146,14 @@ class _ScannerViewState extends State<ScannerView> {
                       Row(
                         children: [
                           const Expanded(
-                            child: Text('Сканер',
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w700)),
+                            child: Text(
+                              'Сканер',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                           ValueListenableBuilder(
                             valueListenable: _cam,
@@ -149,7 +162,9 @@ class _ScannerViewState extends State<ScannerView> {
                               color: Colors.white,
                               isSelected: st.torchState == TorchState.on,
                               icon: const Icon(Icons.flashlight_off_rounded),
-                              selectedIcon: const Icon(Icons.flashlight_on_rounded),
+                              selectedIcon: const Icon(
+                                Icons.flashlight_on_rounded,
+                              ),
                               onPressed: st.torchState == TorchState.unavailable
                                   ? null
                                   : _cam.toggleTorch,
@@ -159,8 +174,13 @@ class _ScannerViewState extends State<ScannerView> {
                       ),
                       const Spacer(),
                       Text(
-                        looking ? 'Ищем товар…' : 'Наведите камеру на QR ценника',
-                        style: const TextStyle(color: Colors.white, fontSize: 16),
+                        looking
+                            ? 'Ищем товар…'
+                            : 'Наведите камеру на QR ценника',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Row(
@@ -211,11 +231,17 @@ class _Frame extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide * .68;
     final r = Rect.fromCenter(
-        center: Offset(size.width / 2, size.height * .44), width: side, height: side);
+      center: Offset(size.width / 2, size.height * .44),
+      width: side,
+      height: side,
+    );
     final hole = RRect.fromRectAndRadius(r, const Radius.circular(16));
     canvas.drawPath(
-      Path.combine(PathOperation.difference, Path()..addRect(Offset.zero & size),
-          Path()..addRRect(hole)),
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Offset.zero & size),
+        Path()..addRRect(hole),
+      ),
       Paint()..color = Colors.black54,
     );
     final p = Paint()
@@ -234,8 +260,11 @@ class _Frame extends CustomPainter {
         Path()
           ..moveTo(c.dx, c.dy + dy * k)
           ..lineTo(c.dx, c.dy + dy * 16)
-          ..arcToPoint(Offset(c.dx + dx * 16, c.dy),
-              radius: const Radius.circular(16), clockwise: dx * dy > 0)
+          ..arcToPoint(
+            Offset(c.dx + dx * 16, c.dy),
+            radius: const Radius.circular(16),
+            clockwise: dx * dy > 0,
+          )
           ..lineTo(c.dx + dx * k, c.dy),
         p,
       );
@@ -295,7 +324,12 @@ class _ManualSheetState extends State<ManualSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -316,7 +350,10 @@ class _ManualSheetState extends State<ManualSheet> {
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(onPressed: _submit, child: const Text('Найти товар')),
+            child: FilledButton(
+              onPressed: _submit,
+              child: const Text('Найти товар'),
+            ),
           ),
         ],
       ),

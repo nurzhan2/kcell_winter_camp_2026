@@ -22,15 +22,18 @@ class JobPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (c) => JobCubit(c.read<Api>(), c.read<Store>(), id)..start(),
-        child: JobView(printNow: printNow),
-      );
+    create: (c) => JobCubit(c.read<Api>(), c.read<Store>(), id)..start(),
+    child: JobView(printNow: printNow),
+  );
 }
 
 Future<void> printPdf(BuildContext context) async {
   final c = context.read<JobCubit>();
   HapticFeedback.mediumImpact();
-  await Printing.layoutPdf(onLayout: (_) async => c.state.pdf!, name: c.fileName);
+  await Printing.layoutPdf(
+    onLayout: (_) async => c.state.pdf!,
+    name: c.fileName,
+  );
 }
 
 class JobView extends StatefulWidget {
@@ -48,11 +51,15 @@ class _JobViewState extends State<JobView> {
   Future<void> _share() async {
     final c = context.read<JobCubit>();
     final j = c.state.job;
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile(c.state.file!.path, mimeType: 'application/pdf')],
-      fileNameOverrides: [c.fileName],
-      text: j == null ? null : 'Ценники: ${j.tags} шт., ${j.pages} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
-    ));
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(c.state.file!.path, mimeType: 'application/pdf')],
+        fileNameOverrides: [c.fileName],
+        text: j == null
+            ? null
+            : 'Ценники: ${j.tags} шт., ${j.pages} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -89,24 +96,29 @@ class _JobViewState extends State<JobView> {
           body: switch (s.phase) {
             Phase.waiting || Phase.downloading => _Progress(state: s),
             Phase.ready => PdfPreview(
-                build: (_) async => s.pdf!,
-                useActions: false,
-                canDebug: false,
-                maxPageWidth: 640,
-                pdfFileName: context.read<JobCubit>().fileName,
-                scrollViewDecoration: BoxDecoration(color: t.colorScheme.surfaceContainerLowest),
-                pdfPreviewPageDecoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: t.colorScheme.outlineVariant),
-                ),
+              build: (_) async => s.pdf!,
+              useActions: false,
+              canDebug: false,
+              maxPageWidth: 640,
+              pdfFileName: context.read<JobCubit>().fileName,
+              scrollViewDecoration: BoxDecoration(
+                color: t.colorScheme.surfaceContainerLowest,
               ),
+              pdfPreviewPageDecoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: t.colorScheme.outlineVariant),
+              ),
+            ),
             Phase.failed => MessageView(
-                icon: Icons.error_outline_rounded,
-                title: 'Сервер не смог собрать PDF',
-                text: j?.error.isNotEmpty == true ? j!.error : null,
-              ),
-            Phase.error => MessageView.error(s.error!.message,
-                offline: s.error!.offline, onRetry: context.read<JobCubit>().start),
+              icon: Icons.error_outline_rounded,
+              title: 'Сервер не смог собрать PDF',
+              text: j?.error.isNotEmpty == true ? j!.error : null,
+            ),
+            Phase.error => MessageView.error(
+              s.error!.message,
+              offline: s.error!.offline,
+              onRetry: context.read<JobCubit>().start,
+            ),
           },
           bottomNavigationBar: s.phase != Phase.ready
               ? null
@@ -116,7 +128,10 @@ class _JobViewState extends State<JobView> {
                     top: false,
                     child: Container(
                       decoration: BoxDecoration(
-                          border: Border(top: BorderSide(color: t.colorScheme.outlineVariant))),
+                        border: Border(
+                          top: BorderSide(color: t.colorScheme.outlineVariant),
+                        ),
+                      ),
                       padding: const EdgeInsets.all(12),
                       child: Row(
                         children: [
@@ -163,8 +178,10 @@ class _Summary extends StatelessWidget {
     final t = Theme.of(context);
     final parts = [
       job.template,
-      if (job.tags > 0) '${job.tags} ${f.plural(job.tags, 'ценник', 'ценника', 'ценников')}',
-      if (job.pages > 0) '${job.pages} ${f.plural(job.pages, 'лист', 'листа', 'листов')}',
+      if (job.tags > 0)
+        '${job.tags} ${f.plural(job.tags, 'ценник', 'ценника', 'ценников')}',
+      if (job.pages > 0)
+        '${job.pages} ${f.plural(job.pages, 'лист', 'листа', 'листов')}',
       if (job.durationMs > 0) '${(job.durationMs / 1000).toStringAsFixed(1)} с',
     ];
     return Padding(
@@ -172,11 +189,15 @@ class _Summary extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(parts.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: t.textTheme.bodySmall!
-                    .copyWith(color: t.colorScheme.onSurfaceVariant, fontFeatures: tabular)),
+            child: Text(
+              parts.join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: t.textTheme.bodySmall!.copyWith(
+                color: t.colorScheme.onSurfaceVariant,
+                fontFeatures: tabular,
+              ),
+            ),
           ),
           jobBadge(job.status),
         ],
@@ -186,11 +207,23 @@ class _Summary extends StatelessWidget {
 }
 
 Widget jobBadge(JobStatus s) => switch (s) {
-      JobStatus.done => const StatusBadge('Готово', color: Brand.lime),
-      JobStatus.failed => const StatusBadge('Ошибка', color: Brand.crimson, onColor: Colors.white),
-      JobStatus.running => const StatusBadge('Рендер', color: Brand.orange, onColor: Colors.white),
-      JobStatus.queued => const StatusBadge('В очереди', color: Brand.orange, onColor: Colors.white),
-    };
+  JobStatus.done => const StatusBadge('Готово', color: Brand.lime),
+  JobStatus.failed => const StatusBadge(
+    'Ошибка',
+    color: Brand.crimson,
+    onColor: Colors.white,
+  ),
+  JobStatus.running => const StatusBadge(
+    'Рендер',
+    color: Brand.orange,
+    onColor: Colors.white,
+  ),
+  JobStatus.queued => const StatusBadge(
+    'В очереди',
+    color: Brand.orange,
+    onColor: Colors.white,
+  ),
+};
 
 /// Живой прогресс: шаги задания и секундомер.
 class _Progress extends StatefulWidget {
@@ -209,7 +242,10 @@ class _ProgressState extends State<_Progress> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(milliseconds: 100), (_) => setState(() {}));
+    _tick = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (_) => setState(() {}),
+    );
   }
 
   @override
@@ -237,10 +273,16 @@ class _ProgressState extends State<_Progress> {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Expanded(child: Text('Формируем PDF', style: t.textTheme.titleLarge)),
-            Text('${(_watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} с',
-                style: t.textTheme.titleMedium!.copyWith(
-                    fontFeatures: tabular, color: t.colorScheme.onSurfaceVariant)),
+            Expanded(
+              child: Text('Формируем PDF', style: t.textTheme.titleLarge),
+            ),
+            Text(
+              '${(_watch.elapsedMilliseconds / 1000).toStringAsFixed(1)} с',
+              style: t.textTheme.titleMedium!.copyWith(
+                fontFeatures: tabular,
+                color: t.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 16),
@@ -260,13 +302,19 @@ class _ProgressState extends State<_Progress> {
                 SizedBox.square(
                   dimension: 24,
                   child: i < step
-                      ? Icon(Icons.check_circle_rounded, color: t.colorScheme.primary)
+                      ? Icon(
+                          Icons.check_circle_rounded,
+                          color: t.colorScheme.primary,
+                        )
                       : i == step
-                          ? const Padding(
-                              padding: EdgeInsets.all(3),
-                              child: CircularProgressIndicator(strokeWidth: 2.5))
-                          : Icon(Icons.radio_button_unchecked_rounded,
-                              color: t.colorScheme.outlineVariant),
+                      ? const Padding(
+                          padding: EdgeInsets.all(3),
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : Icon(
+                          Icons.radio_button_unchecked_rounded,
+                          color: t.colorScheme.outlineVariant,
+                        ),
                 ),
                 const SizedBox(width: 12),
                 Text(text, style: t.textTheme.bodyLarge),

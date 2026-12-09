@@ -6,7 +6,11 @@ import '../../../data/models.dart';
 import '../../../data/store.dart';
 import '../../products/bloc/products_cubit.dart' show Load;
 
-const pages = {'A4': (210.0, 297.0), 'A5': (148.0, 210.0), 'Letter': (215.9, 279.4)};
+const pages = {
+  'A4': (210.0, 297.0),
+  'A5': (148.0, 210.0),
+  'Letter': (215.9, 279.4),
+};
 
 /// Сколько ценников влезает на лист (та же формула, что в core/services/layout.py).
 int perPage(TagTemplate t, String page, {double margin = 8, double gap = 2}) {
@@ -36,7 +40,8 @@ class PrintState extends Equatable {
   final bool sending;
   final ApiError? error;
 
-  TagTemplate? get template => templates.where((t) => t.slug == slug).firstOrNull;
+  TagTemplate? get template =>
+      templates.where((t) => t.slug == slug).firstOrNull;
 
   PrintState copy({
     Load? load,
@@ -46,19 +51,26 @@ class PrintState extends Equatable {
     bool? cutMarks,
     bool? sending,
     ApiError? error,
-  }) =>
-      PrintState(
-        load: load ?? this.load,
-        templates: templates ?? this.templates,
-        slug: slug ?? this.slug,
-        page: page ?? this.page,
-        cutMarks: cutMarks ?? this.cutMarks,
-        sending: sending ?? this.sending,
-        error: error,
-      );
+  }) => PrintState(
+    load: load ?? this.load,
+    templates: templates ?? this.templates,
+    slug: slug ?? this.slug,
+    page: page ?? this.page,
+    cutMarks: cutMarks ?? this.cutMarks,
+    sending: sending ?? this.sending,
+    error: error,
+  );
 
   @override
-  List<Object?> get props => [load, templates, slug, page, cutMarks, sending, error?.message];
+  List<Object?> get props => [
+    load,
+    templates,
+    slug,
+    page,
+    cutMarks,
+    sending,
+    error?.message,
+  ];
 }
 
 class PrintCubit extends Cubit<PrintState> {
@@ -73,8 +85,16 @@ class PrintCubit extends Cubit<PrintState> {
       final list = await api.templates();
       final keep = list.any((t) => t.slug == state.slug);
       // по умолчанию полный ценник с рассрочкой, если он есть
-      final def = list.where((t) => t.slug == 'full-installment').firstOrNull ?? list.firstOrNull;
-      emit(state.copy(load: Load.ready, templates: list, slug: keep ? state.slug : def?.slug));
+      final def =
+          list.where((t) => t.slug == 'full-installment').firstOrNull ??
+          list.firstOrNull;
+      emit(
+        state.copy(
+          load: Load.ready,
+          templates: list,
+          slug: keep ? state.slug : def?.slug,
+        ),
+      );
     } on ApiError catch (e) {
       emit(state.copy(load: Load.error, error: e));
     }
@@ -89,10 +109,22 @@ class PrintCubit extends Cubit<PrintState> {
     final slug = state.slug;
     if (slug == null || items.isEmpty) return null;
     emit(state.copy(sending: true));
-    final req = PrintRequest(template: slug, items: items, page: state.page, cutMarks: state.cutMarks);
+    final req = PrintRequest(
+      template: slug,
+      items: items,
+      page: state.page,
+      cutMarks: state.cutMarks,
+    );
     try {
       final id = await api.createJob(req);
-      await store.saveJob(PrintJob(id: id, template: slug, tags: req.total, created: DateTime.now()));
+      await store.saveJob(
+        PrintJob(
+          id: id,
+          template: slug,
+          tags: req.total,
+          created: DateTime.now(),
+        ),
+      );
       emit(state.copy(sending: false));
       return id;
     } on ApiError catch (e) {

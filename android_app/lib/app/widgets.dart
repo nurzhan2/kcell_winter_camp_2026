@@ -5,7 +5,12 @@ import 'theme.dart';
 
 /// Плашка рассрочки как на ценнике: фиолетовая, белый жирный текст.
 class InstallmentChip extends StatelessWidget {
-  const InstallmentChip({super.key, required this.monthly, required this.months, this.big = false});
+  const InstallmentChip({
+    super.key,
+    required this.monthly,
+    required this.months,
+    this.big = false,
+  });
 
   final num monthly;
   final int months;
@@ -20,7 +25,10 @@ class InstallmentChip extends StatelessWidget {
       fontFeatures: tabular,
     );
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: big ? 12 : 6, vertical: big ? 6 : 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: big ? 12 : 6,
+        vertical: big ? 6 : 2,
+      ),
       decoration: BoxDecoration(
         color: Brand.purple,
         borderRadius: BorderRadius.circular(big ? 8 : 4),
@@ -33,7 +41,10 @@ class InstallmentChip extends StatelessWidget {
           Text(f.installment(monthly, months), style: style),
           if (big) ...[
             const SizedBox(width: 6),
-            Text('ай/мес', style: style.copyWith(fontSize: 12, fontWeight: FontWeight.w500)),
+            Text(
+              'ай/мес',
+              style: style.copyWith(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
           ],
         ],
       ),
@@ -42,7 +53,12 @@ class InstallmentChip extends StatelessWidget {
 }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge(this.text, {super.key, required this.color, this.onColor = Brand.text});
+  const StatusBadge(
+    this.text, {
+    super.key,
+    required this.color,
+    this.onColor = Brand.text,
+  });
 
   final String text;
   final Color color;
@@ -50,11 +66,20 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4)),
-        child: Text(text,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: onColor)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: onColor,
+      ),
+    ),
+  );
 }
 
 class MessageView extends StatelessWidget {
@@ -67,14 +92,17 @@ class MessageView extends StatelessWidget {
     this.onAction,
   });
 
-  factory MessageView.error(String message, {bool offline = false, VoidCallback? onRetry}) =>
-      MessageView(
-        icon: offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
-        title: offline ? 'Нет связи с сервером' : 'Не получилось загрузить',
-        text: offline ? 'Проверьте Wi-Fi и адрес сервера в настройках' : message,
-        action: 'Повторить',
-        onAction: onRetry,
-      );
+  factory MessageView.error(
+    String message, {
+    bool offline = false,
+    VoidCallback? onRetry,
+  }) => MessageView(
+    icon: offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
+    title: offline ? 'Нет связи с сервером' : 'Не получилось загрузить',
+    text: offline ? 'Проверьте Wi-Fi и адрес сервера в настройках' : message,
+    action: 'Повторить',
+    onAction: onRetry,
+  );
 
   final IconData icon;
   final String title;
@@ -96,7 +124,12 @@ class MessageView extends StatelessWidget {
           Text(title, style: t.textTheme.titleMedium),
           if (text != null) ...[
             const SizedBox(height: 4),
-            Text(text!, style: t.textTheme.bodyMedium?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+            Text(
+              text!,
+              style: t.textTheme.bodyMedium?.copyWith(
+                color: t.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
           if (action != null && onAction != null) ...[
             const SizedBox(height: 16),
@@ -125,8 +158,10 @@ class Bone extends StatefulWidget {
 }
 
 class _BoneState extends State<Bone> with SingleTickerProviderStateMixin {
-  late final c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat(reverse: true);
+  late final c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
 
   @override
   void dispose() {
@@ -142,7 +177,10 @@ class _BoneState extends State<Bone> with SingleTickerProviderStateMixin {
       child: Container(
         width: widget.width,
         height: widget.height,
-        decoration: BoxDecoration(color: base, borderRadius: BorderRadius.circular(widget.radius)),
+        decoration: BoxDecoration(
+          color: base,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
       ),
     );
   }
@@ -156,27 +194,36 @@ class BoneRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        height: 72,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Bone(width: wide ? 240 : 180, height: 16),
-              const SizedBox(height: 8),
-              const Bone(width: 150, height: 12),
-            ],
-          ),
-        ),
-      );
+    height: 72,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Bone(width: wide ? 240 : 180, height: 16),
+          const SizedBox(height: 8),
+          const Bone(width: 150, height: 12),
+        ],
+      ),
+    ),
+  );
 }
 
-void snack(BuildContext context, String text, {String? action, VoidCallback? onAction}) {
+void snack(
+  BuildContext context,
+  String text, {
+  String? action,
+  VoidCallback? onAction,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(text),
-      action: action == null ? null : SnackBarAction(label: action, onPressed: onAction ?? () {}),
-    ));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: action == null
+            ? null
+            : SnackBarAction(label: action, onPressed: onAction ?? () {}),
+      ),
+    );
 }

@@ -35,11 +35,14 @@ class ApiError implements Exception {
 
 class Api {
   Api(String base, {Dio? dio})
-      : _dio = dio ??
-            Dio(BaseOptions(
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
               connectTimeout: const Duration(seconds: 5),
               receiveTimeout: const Duration(seconds: 60),
-            )) {
+            ),
+          ) {
     this.base = base;
   }
 
@@ -70,19 +73,21 @@ class Api {
       data is Map ? (data['results'] as List? ?? const []) : data as List;
 
   Future<List<Product>> products({String search = ''}) => _call(() async {
-        final r = await _dio.get('/api/products/', queryParameters: {
-          'limit': 200,
-          if (search.isNotEmpty) 'search': search,
-        });
-        return [for (final j in _results(r.data)) Product.fromJson(j)];
-      });
+    final r = await _dio.get(
+      '/api/products/',
+      queryParameters: {'limit': 200, if (search.isNotEmpty) 'search': search},
+    );
+    return [for (final j in _results(r.data)) Product.fromJson(j)];
+  });
 
   /// null, если такого QR нет в базе
   Future<Product?> lookup(String qr) async {
     try {
       return await _call(() async {
-        final r = await _dio.get('/api/products/lookup/',
-            queryParameters: {'qr': qr});
+        final r = await _dio.get(
+          '/api/products/lookup/',
+          queryParameters: {'qr': qr},
+        );
         return Product.fromJson(r.data);
       });
     } on ApiError catch (e) {
@@ -92,46 +97,48 @@ class Api {
   }
 
   Future<List<TagTemplate>> templates() => _call(() async {
-        final r = await _dio.get('/api/templates/');
-        return [for (final j in _results(r.data)) TagTemplate.fromJson(j)];
-      });
+    final r = await _dio.get('/api/templates/');
+    return [for (final j in _results(r.data)) TagTemplate.fromJson(j)];
+  });
 
   Future<String> preview(String slug, String product) => _call(() async {
-        final r = await _dio.get<String>(
-          '/api/templates/$slug/preview/',
-          queryParameters: {'product': product},
-          options: Options(responseType: ResponseType.plain),
-        );
-        return r.data ?? '';
-      });
+    final r = await _dio.get<String>(
+      '/api/templates/$slug/preview/',
+      queryParameters: {'product': product},
+      options: Options(responseType: ResponseType.plain),
+    );
+    return r.data ?? '';
+  });
 
   Future<String> createJob(PrintRequest req) => _call(() async {
-        final r = await _dio.post('/api/print-jobs/', data: req.toJson());
-        return '${r.data['id']}';
-      });
+    final r = await _dio.post('/api/print-jobs/', data: req.toJson());
+    return '${r.data['id']}';
+  });
 
   Future<PrintJob> job(String id) => _call(() async {
-        final r = await _dio.get('/api/print-jobs/$id/');
-        return PrintJob.fromJson({'id': id, ...r.data});
-      });
+    final r = await _dio.get('/api/print-jobs/$id/');
+    return PrintJob.fromJson({'id': id, ...r.data});
+  });
 
   Future<List<PrintJob>> jobs() => _call(() async {
-        final r = await _dio.get('/api/print-jobs/');
-        return [for (final j in _results(r.data)) PrintJob.fromJson(j)];
-      });
+    final r = await _dio.get('/api/print-jobs/');
+    return [for (final j in _results(r.data)) PrintJob.fromJson(j)];
+  });
 
   // download_url сервер строит от своего хоста (127.0.0.1), поэтому берём путь от base
   Future<Uint8List> pdf(String id) => _call(() async {
-        final r = await _dio.get<List<int>>(
-          '/api/print-jobs/$id/download/',
-          options: Options(responseType: ResponseType.bytes),
-        );
-        return Uint8List.fromList(r.data!);
-      });
+    final r = await _dio.get<List<int>>(
+      '/api/print-jobs/$id/download/',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(r.data!);
+  });
 
   Future<Map<String, dynamic>> health() => _call(() async {
-        final r = await _dio.get('/healthz',
-            options: Options(receiveTimeout: const Duration(seconds: 5)));
-        return (r.data as Map).cast<String, dynamic>();
-      });
+    final r = await _dio.get(
+      '/healthz',
+      options: Options(receiveTimeout: const Duration(seconds: 5)),
+    );
+    return (r.data as Map).cast<String, dynamic>();
+  });
 }

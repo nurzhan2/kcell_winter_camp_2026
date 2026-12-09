@@ -33,9 +33,17 @@ ThemeData buildTheme(Brightness b) {
       );
 
   // 4 размера: 22 / 16 / 14 / 12
-  const t22 = TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.25);
+  const t22 = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
+    height: 1.25,
+  );
   const t16 = TextStyle(fontSize: 16, fontWeight: FontWeight.w500, height: 1.3);
-  const t14 = TextStyle(fontSize: 14, fontWeight: FontWeight.w400, height: 1.35);
+  const t14 = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    height: 1.35,
+  );
   const t12 = TextStyle(fontSize: 12, fontWeight: FontWeight.w500, height: 1.3);
   final text = const TextTheme(
     headlineSmall: t22,
@@ -86,7 +94,9 @@ ThemeData buildTheme(Brightness b) {
         side: BorderSide(color: scheme.outlineVariant),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: r12)),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(shape: r12),
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: scheme.surface,

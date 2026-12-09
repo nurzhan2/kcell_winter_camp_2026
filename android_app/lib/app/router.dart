@@ -14,32 +14,32 @@ import '../features/settings/view/settings_page.dart';
 final tab = ValueNotifier(0);
 
 GoRouter buildRouter() => GoRouter(
-      initialLocation: '/scan',
-      routes: [
-        StatefulShellRoute.indexedStack(
-          builder: (context, state, shell) => HomeShell(shell: shell),
-          branches: [
-            _branch('/scan', (_) => const ScannerPage()),
-            _branch('/products', (_) => const ProductsPage()),
-            _branch('/jobs', (_) => const JobsPage()),
-            _branch('/settings', (_) => const SettingsPage()),
-          ],
-        ),
-        GoRoute(path: '/print', builder: (_, _) => const PrintPage()),
-        GoRoute(
-          path: '/job/:id',
-          builder: (_, s) => JobPage(
-            id: s.pathParameters['id']!,
-            printNow: s.uri.queryParameters['print'] == '1',
-          ),
-        ),
+  initialLocation: '/scan',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, shell) => HomeShell(shell: shell),
+      branches: [
+        _branch('/scan', (_) => const ScannerPage()),
+        _branch('/products', (_) => const ProductsPage()),
+        _branch('/jobs', (_) => const JobsPage()),
+        _branch('/settings', (_) => const SettingsPage()),
       ],
-    );
+    ),
+    GoRoute(path: '/print', builder: (_, _) => const PrintPage()),
+    GoRoute(
+      path: '/job/:id',
+      builder: (_, s) => JobPage(
+        id: s.pathParameters['id']!,
+        printNow: s.uri.queryParameters['print'] == '1',
+      ),
+    ),
+  ],
+);
 
 StatefulShellBranch _branch(String path, WidgetBuilder b) =>
-    StatefulShellBranch(routes: [
-      GoRoute(path: path, builder: (c, _) => b(c)),
-    ]);
+    StatefulShellBranch(
+      routes: [GoRoute(path: path, builder: (c, _) => b(c))],
+    );
 
 class HomeShell extends StatelessWidget {
   const HomeShell({super.key, required this.shell});

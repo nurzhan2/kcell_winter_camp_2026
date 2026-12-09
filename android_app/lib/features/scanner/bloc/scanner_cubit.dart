@@ -7,7 +7,12 @@ import '../../../data/models.dart';
 enum ScanStatus { idle, looking, found, notFound, error }
 
 class ScanState extends Equatable {
-  const ScanState({this.status = ScanStatus.idle, this.code = '', this.product, this.error});
+  const ScanState({
+    this.status = ScanStatus.idle,
+    this.code = '',
+    this.product,
+    this.error,
+  });
 
   final ScanStatus status;
   final String code;
@@ -31,11 +36,13 @@ class ScannerCubit extends Cubit<ScanState> {
     emit(ScanState(status: ScanStatus.looking, code: qr));
     try {
       final p = await api.lookup(qr);
-      emit(ScanState(
-        status: p == null ? ScanStatus.notFound : ScanStatus.found,
-        code: qr,
-        product: p,
-      ));
+      emit(
+        ScanState(
+          status: p == null ? ScanStatus.notFound : ScanStatus.found,
+          code: qr,
+          product: p,
+        ),
+      );
     } on ApiError catch (e) {
       emit(ScanState(status: ScanStatus.error, code: qr, error: e));
     }

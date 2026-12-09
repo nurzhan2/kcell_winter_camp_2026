@@ -10,7 +10,12 @@ final _cache = <String, String>{};
 
 /// Серверное превью одного ценника, ужатое до размера карточки.
 class TagPreview extends StatefulWidget {
-  const TagPreview({super.key, required this.template, required this.product, required this.size});
+  const TagPreview({
+    super.key,
+    required this.template,
+    required this.product,
+    required this.size,
+  });
 
   final TagTemplate template;
   final String product;
@@ -34,7 +39,8 @@ class _TagPreviewState extends State<TagPreview> {
   @override
   void didUpdateWidget(TagPreview old) {
     super.didUpdateWidget(old);
-    if (old.product != widget.product || old.template != widget.template) _load();
+    if (old.product != widget.product || old.template != widget.template)
+      _load();
   }
 
   Future<void> _load() async {
@@ -51,9 +57,12 @@ class _TagPreviewState extends State<TagPreview> {
       final web = _web ??= WebViewController()
         ..setJavaScriptMode(JavaScriptMode.disabled)
         ..setBackgroundColor(Colors.white)
-        ..setNavigationDelegate(NavigationDelegate(
-          onPageFinished: (_) => mounted ? setState(() => _ready = true) : null,
-        ));
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onPageFinished: (_) =>
+                mounted ? setState(() => _ready = true) : null,
+          ),
+        );
       await web.loadHtmlString(_fit(html), baseUrl: api.base);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
@@ -68,12 +77,15 @@ class _TagPreviewState extends State<TagPreview> {
       widget.size.width / (t.width * px),
       widget.size.height / (t.height * px),
     ].reduce((a, b) => a < b ? a : b);
-    final css = '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    final css =
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
         '<style>html,body{background:#fff!important;overflow:hidden}'
         'body{display:flex;align-items:center;justify-content:center;height:100vh}'
         '.sheet{margin:0!important;box-shadow:none!important;width:auto!important;height:auto!important}'
         '.slot{position:static!important}.tag{zoom:${zoom.toStringAsFixed(4)}}</style>';
-    return html.contains('</head>') ? html.replaceFirst('</head>', '$css</head>') : css + html;
+    return html.contains('</head>')
+        ? html.replaceFirst('</head>', '$css</head>')
+        : css + html;
   }
 
   @override
@@ -83,12 +95,19 @@ class _TagPreviewState extends State<TagPreview> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (_web != null && !_failed) IgnorePointer(child: WebViewWidget(controller: _web!)),
-          if (!_ready && !_failed) const ColoredBox(color: Colors.white, child: Center(child: Bone(width: 64, height: 48))),
+          if (_web != null && !_failed)
+            IgnorePointer(child: WebViewWidget(controller: _web!)),
+          if (!_ready && !_failed)
+            const ColoredBox(
+              color: Colors.white,
+              child: Center(child: Bone(width: 64, height: 48)),
+            ),
           if (_failed)
             Center(
-              child: Icon(Icons.image_not_supported_outlined,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+              child: Icon(
+                Icons.image_not_supported_outlined,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
         ],
       ),

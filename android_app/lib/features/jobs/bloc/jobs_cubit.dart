@@ -6,7 +6,12 @@ import '../../../data/models.dart';
 import '../../../data/store.dart';
 
 class JobsState extends Equatable {
-  const JobsState({this.loading = true, this.jobs = const [], this.names = const {}, this.error});
+  const JobsState({
+    this.loading = true,
+    this.jobs = const [],
+    this.names = const {},
+    this.error,
+  });
 
   final bool loading;
   final List<PrintJob> jobs;
@@ -33,14 +38,31 @@ class JobsCubit extends Cubit<JobsState> {
       for (final j in server) {
         final local = byId[j.id];
         byId[j.id] = j.tags == 0 && local != null
-            ? PrintJob(id: j.id, status: j.status, template: j.template, tags: local.tags, created: j.created ?? local.created)
+            ? PrintJob(
+                id: j.id,
+                status: j.status,
+                template: j.template,
+                tags: local.tags,
+                created: j.created ?? local.created,
+              )
             : j;
       }
       final all = byId.values.toList()
-        ..sort((a, b) => (b.created ?? DateTime(0)).compareTo(a.created ?? DateTime(0)));
+        ..sort(
+          (a, b) =>
+              (b.created ?? DateTime(0)).compareTo(a.created ?? DateTime(0)),
+        );
       if (!isClosed) emit(JobsState(loading: false, jobs: all, names: names));
     } on ApiError catch (e) {
-      if (!isClosed) emit(JobsState(loading: false, jobs: store.jobs, names: state.names, error: e));
+      if (!isClosed)
+        emit(
+          JobsState(
+            loading: false,
+            jobs: store.jobs,
+            names: state.names,
+            error: e,
+          ),
+        );
     }
   }
 }

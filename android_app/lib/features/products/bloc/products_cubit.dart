@@ -19,13 +19,17 @@ class ProductsState extends Equatable {
   final String query;
   final ApiError? error;
 
-  ProductsState copy({Load? load, List<Product>? items, String? query, ApiError? error}) =>
-      ProductsState(
-        load: load ?? this.load,
-        items: items ?? this.items,
-        query: query ?? this.query,
-        error: error,
-      );
+  ProductsState copy({
+    Load? load,
+    List<Product>? items,
+    String? query,
+    ApiError? error,
+  }) => ProductsState(
+    load: load ?? this.load,
+    items: items ?? this.items,
+    query: query ?? this.query,
+    error: error,
+  );
 
   @override
   List<Object?> get props => [load, items, query, error?.message];
@@ -41,7 +45,12 @@ class ProductsCubit extends Cubit<ProductsState> {
     final q = query ?? state.query;
     final seq = ++_seq;
     // при поиске оставляем старый список на экране, без мигания skeleton
-    emit(state.copy(load: state.items.isEmpty ? Load.loading : state.load, query: q));
+    emit(
+      state.copy(
+        load: state.items.isEmpty ? Load.loading : state.load,
+        query: q,
+      ),
+    );
     try {
       final items = await api.products(search: q);
       if (seq == _seq) emit(state.copy(load: Load.ready, items: items));

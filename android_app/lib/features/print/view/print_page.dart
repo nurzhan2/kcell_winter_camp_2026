@@ -23,9 +23,9 @@ class PrintPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (c) => PrintCubit(c.read<Api>(), c.read<Store>())..load(),
-        child: PrintView(preview: preview),
-      );
+    create: (c) => PrintCubit(c.read<Api>(), c.read<Store>())..load(),
+    child: PrintView(preview: preview),
+  );
 }
 
 class PrintView extends StatelessWidget {
@@ -41,7 +41,10 @@ class PrintView extends StatelessWidget {
     final id = await cubit.submit(items);
     if (!context.mounted) return;
     if (id == null) {
-      snack(context, cubit.state.error?.message ?? 'Не удалось создать задание');
+      snack(
+        context,
+        cubit.state.error?.message ?? 'Не удалось создать задание',
+      );
       return;
     }
     sel.clear();
@@ -82,26 +85,30 @@ class PrintView extends StatelessWidget {
             height: 196,
             child: switch (s.load) {
               Load.loading => ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: 3,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (_, _) => const Bone(width: 168, height: 196, radius: 12),
-                ),
-              Load.error => MessageView.error(s.error!.message,
-                  offline: s.error!.offline, onRetry: context.read<PrintCubit>().load),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: 3,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, _) =>
+                    const Bone(width: 168, height: 196, radius: 12),
+              ),
+              Load.error => MessageView.error(
+                s.error!.message,
+                offline: s.error!.offline,
+                onRetry: context.read<PrintCubit>().load,
+              ),
               Load.ready => ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: s.templates.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _TemplateCard(
-                    template: s.templates[i],
-                    product: lines.first.product.id,
-                    selected: s.templates[i].slug == s.slug,
-                    preview: preview,
-                  ),
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: s.templates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => _TemplateCard(
+                  template: s.templates[i],
+                  product: lines.first.product.id,
+                  selected: s.templates[i].slug == s.slug,
+                  preview: preview,
                 ),
+              ),
             },
           ),
           _Header('Товары · ${lines.length}'),
@@ -121,9 +128,13 @@ class PrintView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SegmentedButton<String>(
               showSelectedIcon: false,
-              segments: [for (final p in pages.keys) ButtonSegment(value: p, label: Text(p))],
+              segments: [
+                for (final p in pages.keys)
+                  ButtonSegment(value: p, label: Text(p)),
+              ],
               selected: {s.page},
-              onSelectionChanged: (v) => context.read<PrintCubit>().setPage(v.first),
+              onSelectionChanged: (v) =>
+                  context.read<PrintCubit>().setPage(v.first),
             ),
           ),
           SwitchListTile(
@@ -135,8 +146,12 @@ class PrintView extends StatelessWidget {
           if (tpl != null && per == 0)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text('Ценник ${tpl.size} не влезает на ${s.page}',
-                  style: t.textTheme.bodyMedium!.copyWith(color: t.colorScheme.error)),
+              child: Text(
+                'Ценник ${tpl.size} не влезает на ${s.page}',
+                style: t.textTheme.bodyMedium!.copyWith(
+                  color: t.colorScheme.error,
+                ),
+              ),
             ),
         ],
       ),
@@ -146,7 +161,10 @@ class PrintView extends StatelessWidget {
           top: false,
           child: Container(
             decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: t.colorScheme.outlineVariant))),
+              border: Border(
+                top: BorderSide(color: t.colorScheme.outlineVariant),
+              ),
+            ),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Row(
               children: [
@@ -155,21 +173,32 @@ class PrintView extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('$total ${f.plural(total, 'ценник', 'ценника', 'ценников')}',
-                          style: t.textTheme.titleMedium!
-                              .copyWith(fontWeight: FontWeight.w700, fontFeatures: tabular)),
+                      Text(
+                        '$total ${f.plural(total, 'ценник', 'ценника', 'ценников')}',
+                        style: t.textTheme.titleMedium!.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: tabular,
+                        ),
+                      ),
                       if (sheets > 0)
-                        Text('${s.page} · $sheets ${f.plural(sheets, 'лист', 'листа', 'листов')} · по $per на листе',
-                            style: t.textTheme.bodySmall!
-                                .copyWith(color: t.colorScheme.onSurfaceVariant)),
+                        Text(
+                          '${s.page} · $sheets ${f.plural(sheets, 'лист', 'листа', 'листов')} · по $per на листе',
+                          style: t.textTheme.bodySmall!.copyWith(
+                            color: t.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 FilledButton.icon(
-                  onPressed: s.sending || tpl == null || per == 0 ? null : () => _submit(context),
+                  onPressed: s.sending || tpl == null || per == 0
+                      ? null
+                      : () => _submit(context),
                   icon: s.sending
                       ? const SizedBox.square(
-                          dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Icon(Icons.picture_as_pdf_rounded),
                   label: const Text('Сформировать PDF'),
                 ),
@@ -192,8 +221,12 @@ class _Header extends StatelessWidget {
     final t = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-      child: Text(text,
-          style: t.textTheme.labelLarge!.copyWith(color: t.colorScheme.onSurfaceVariant)),
+      child: Text(
+        text,
+        style: t.textTheme.labelLarge!.copyWith(
+          color: t.colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 }
@@ -231,7 +264,9 @@ class _TemplateCard extends StatelessWidget {
             color: t.colorScheme.surface,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? t.colorScheme.primary : t.colorScheme.outlineVariant,
+              color: selected
+                  ? t.colorScheme.primary
+                  : t.colorScheme.outlineVariant,
               width: selected ? 2 : 1,
             ),
           ),
@@ -249,20 +284,34 @@ class _TemplateCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(template.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.bodySmall!.copyWith(
-                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                      Text(
+                        template.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.textTheme.bodySmall!.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
                       const Spacer(),
-                      Row(children: [
-                        Text(template.size,
-                            style: t.textTheme.bodySmall!
-                                .copyWith(color: t.colorScheme.onSurfaceVariant)),
-                        const Spacer(),
-                        if (selected)
-                          Icon(Icons.check_circle_rounded, size: 18, color: t.colorScheme.primary),
-                      ]),
+                      Row(
+                        children: [
+                          Text(
+                            template.size,
+                            style: t.textTheme.bodySmall!.copyWith(
+                              color: t.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (selected)
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 18,
+                              color: t.colorScheme.primary,
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -295,18 +344,27 @@ class _LineRow extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodyMedium),
-                  Text(f.price(p.price, p.currency),
-                      style: t.textTheme.bodySmall!.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: tabular,
-                          color: t.colorScheme.onSurfaceVariant)),
+                  Text(
+                    p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.textTheme.bodyMedium,
+                  ),
+                  Text(
+                    f.price(p.price, p.currency),
+                    style: t.textTheme.bodySmall!.copyWith(
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: tabular,
+                      color: t.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             ),
             CopiesStepper(
               value: line.copies,
-              onChanged: (n) => context.read<SelectionCubit>().setCopies(p.id, n),
+              onChanged: (n) =>
+                  context.read<SelectionCubit>().setCopies(p.id, n),
             ),
           ],
         ),
