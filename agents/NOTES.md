@@ -27,3 +27,9 @@
 - Живое превью берёт серверный HTML только по сохранённому шаблону (GET /api/templates/{slug}/preview/), поэтому на реальном API редактор перед обновлением превью делает PUT (версия растёт при каждой правке). Лучше разрешить в /api/print/preview/ или в preview передавать шаблон в теле (POST) без сохранения.
 - Формат ошибок 400 предполагается {"errors": ["elements[2] (title): ..."]}: привязка к элементу по индексу `elements[i]` или по id в тексте. Если validation.py отдаёт другой формат, поправить parse() в core/static/editor/js/save.js.
 - Моком управляет чекбокс «Мок-данные» (localStorage ed_mock, по умолчанию включён). API на момент ветки ещё не подключено (/api/* даёт 404).
+
+## android
+- APK (release, подписан debug-ключом, все ABI, 69 МБ): `android_app/build/app/outputs/flutter-apk/app-release.apk`.
+  Сборка: `cd android_app && flutter build apk --release`. Release по умолчанию ходит на https://web-production-a909e215.up.railway.app, debug на http://10.0.2.2:8000. Адрес меняется в «Настройках» (пресеты Railway / Эмулятор / USB).
+- android -> api: локальный сервер отвечает 400 на запросы с эмулятора (`Host: 10.0.2.2:8000` нет в ALLOWED_HOSTS). Прошу добавить `10.0.2.2` в дефолт ALLOWED_HOSTS в config/settings.py. Обход без правки сервера: `adb reverse tcp:8000 tcp:8000` и пресет «USB · 127.0.0.1:8000».
+- android -> api: превью шаблона весит ~2 МБ (встроенные шрифты), 5 превью на экране печати грузятся на эмуляторе ~10 с. Было бы полезно превью без @font-face (или шрифты по URL с кешем).
