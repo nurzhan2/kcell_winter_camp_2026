@@ -7,7 +7,10 @@ from django.contrib.staticfiles import finders
 from django.db import connection, transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
-from rest_framework import filters, mixins, status, viewsets
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema,
+                                   extend_schema_view, inline_serializer)
+from rest_framework import filters, mixins, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
@@ -15,11 +18,29 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
 from core.models import PrintJob, Product, Template
-from core.serializers import PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
+from core.serializers import ErrorsSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
 from core.tasks import build_document, load_items, render_print_job
 
 log = logging.getLogger("core")
+
+TPL_EXAMPLE = OpenApiExample("mini-qr", value={
+    "slug": "mini-qr", "name": "Мини: название + QR", "width_mm": 25, "height_mm": 28,
+    "border": {"color": "#b5b5b5", "style": "dashed", "radius_mm": 2},
+    "elements": [
+        {"id": "title", "type": "text", "x": 1, "y": 1, "w": 23, "h": 6, "bind": "name",
+         "font_size": 6, "align": "center", "fit": "shrink"},
+        {"id": "qr", "type": "qr", "x": 4, "y": 9, "w": 17, "h": 17, "bind": "qr_data", "color": "#8b2fc9"},
+    ],
+}, request_only=True)
+PRINT_EXAMPLE = OpenApiExample("4 ценника AirPods", value={
+    "template": "full-installment", "items": [{"product": "apple-airpods-5-white", "copies": 4}],
+    "page": "A4", "margin_mm": 8, "gap_mm": 2, "cut_marks": True,
+}, request_only=True)
+ERRORS = OpenApiResponse(ErrorsSerializer, "ошибки валидации: {\"errors\": [...]}")
+NOT_FOUND = OpenApiResponse(description="шаблон или товар не найден")
+TOO_LARGE = OpenApiResponse(ErrorsSerializer, "ценников больше лимита")
+PRINT_ERRORS = {400: ERRORS, 404: NOT_FOUND, 413: TOO_LARGE}
 
 
 def flatten(detail, prefix=""):
@@ -42,12 +63,17 @@ def html_response(html):
     return HttpResponse(html, content_type="text/html; charset=utf-8")
 
 
+@extend_schema_view(list=extend_schema(summary="Товары", description="Каталог из samples/products.json (manage.py seed). ?search= по названию."))
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
     filter_backends = [filters.SearchFilter]
     search_fields = ["name", "id"]
 
+    @extend_schema(summary="Товар по QR", description="Для сканера в мобилке: qr_data из ценника -> товар.",
+                   parameters=[OpenApiParameter("qr", str, required=True,
+                                                examples=[OpenApiExample("AirPods", "https://activ.kz/shop/shorturl/pdf8dn/")])],
+                   responses={200: ProductSerializer, 400: ERRORS, 404: NOT_FOUND})
     @action(detail=False)
     def lookup(self, request):
         qr = request.query_params.get("qr", "").strip()
@@ -58,6 +84,18 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(ProductSerializer(p).data)
 
 
+@extend_schema_view(
+    list=extend_schema(summary="Шаблоны ценников"),
+    create=extend_schema(summary="Создать шаблон", examples=[TPL_EXAMPLE],
+                         responses={201: TemplateSerializer, 400: ERRORS, 409: ERRORS}),
+    retrieve=extend_schema(summary="Шаблон"),
+    update=extend_schema(summary="Заменить шаблон (version += 1)", examples=[TPL_EXAMPLE],
+                         responses={200: TemplateSerializer, 400: ERRORS}),
+    partial_update=extend_schema(summary="Изменить часть шаблона (version += 1)",
+                                 examples=[OpenApiExample("ширина", value={"width_mm": "3cm"}, request_only=True)],
+                                 responses={200: TemplateSerializer, 400: ERRORS}),
+    destroy=extend_schema(summary="Удалить шаблон"),
+)
 class TemplateViewSet(viewsets.ModelViewSet):
     queryset = Template.objects.all()
     serializer_class = TemplateSerializer
@@ -79,6 +117,9 @@ class TemplateViewSet(viewsets.ModelViewSet):
         ser.is_valid(raise_exception=True)
         return Response(TemplateSerializer(ser.save()).data)
 
+    @extend_schema(summary="Импорт шаблона из .json", description="Новый slug -> 201, существующий -> 200 и version += 1.",
+                   request={"multipart/form-data": inline_serializer("TemplateImport", {"file": serializers.FileField()})},
+                   responses={200: TemplateSerializer, 201: TemplateSerializer, 400: ERRORS})
     @action(detail=False, methods=["post"], url_path="import", parser_classes=[MultiPartParser])
     def import_file(self, request):
         f = request.FILES.get("file")
@@ -94,6 +135,9 @@ class TemplateViewSet(viewsets.ModelViewSet):
         t = ser.save()
         return Response(TemplateSerializer(t).data, status.HTTP_200_OK if old else status.HTTP_201_CREATED)
 
+    @extend_schema(summary="HTML одного ценника", description="Для iframe в редакторе. Без product берётся первый товар.",
+                   parameters=[OpenApiParameter("product", str, examples=[OpenApiExample("AirPods", "apple-airpods-5-white")])],
+                   responses={(200, "text/html"): OpenApiTypes.STR, 404: NOT_FOUND})
     @action(detail=True)
     def preview(self, request, slug=None):
         t = self.get_object()
@@ -125,6 +169,10 @@ def build_or_400(tpl, items, req):
         return None, Response({"errors": [str(e)]}, status.HTTP_400_BAD_REQUEST)
 
 
+@extend_schema(summary="Печать в PDF (синхронно)", request=PrintSerializer, examples=[PRINT_EXAMPLE],
+               description="До PRINT_SYNC_LIMIT ценников (200). Ценники раскладываются по листам A4, "
+                           "лишние переносятся на следующие. Заголовки X-Pages, X-Tags, X-Duration-Ms.",
+               responses={(200, "application/pdf"): OpenApiTypes.BINARY, **PRINT_ERRORS})
 @api_view(["POST"])
 def print_pdf(request):
     start = time.monotonic()
@@ -144,6 +192,9 @@ def print_pdf(request):
     return resp
 
 
+@extend_schema(summary="Превью листов в HTML", request=PrintSerializer, examples=[PRINT_EXAMPLE],
+               description="То же тело, что у /api/print/, но без PDF: HTML всех листов для просмотра в браузере.",
+               responses={(200, "text/html"): OpenApiTypes.STR, **PRINT_ERRORS})
 @api_view(["POST"])
 def print_preview(request):
     req, t, items, err = prepare(request, settings.PRINT_SYNC_LIMIT)
@@ -153,6 +204,18 @@ def print_preview(request):
     return err or html_response(built[0])
 
 
+@extend_schema_view(
+    list=extend_schema(summary="История заданий печати"),
+    retrieve=extend_schema(summary="Статус задания", description="status: queued | running | done | failed."),
+    create=extend_schema(
+        summary="Печать в PDF (асинхронно, Celery)", request=PrintSerializer, examples=[PRINT_EXAMPLE],
+        description="Для больших тиражей (до PRINT_JOB_LIMIT = 10000). Шаблон и товары фиксируются снимком, "
+                    "задание помнит версию шаблона.",
+        responses={202: inline_serializer("PrintJobCreated", {"id": serializers.UUIDField(),
+                                                              "status": serializers.CharField()}), **PRINT_ERRORS}),
+    download=extend_schema(summary="Скачать PDF задания",
+                           responses={(200, "application/pdf"): OpenApiTypes.BINARY, 409: ERRORS}),
+)
 class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.ListModelMixin,
                       viewsets.GenericViewSet):
     queryset = PrintJob.objects.select_related("template")

@@ -102,6 +102,14 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "core.views.exception_handler",
 }
 
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Kcell: конструктор ценников",
+    "DESCRIPTION": "Шаблоны ценников в JSON (мм/см) -> HTML-превью -> PDF на A4 с переносом на следующие листы. "
+                   "Синхронно /api/print/ или очередью /api/print-jobs/.",
+    "VERSION": "1.0.0",
+    "COMPONENT_SPLIT_REQUEST": True,
+}
+
 # лимиты на размер задания печати
 PRINT_SYNC_LIMIT = int(os.getenv("PRINT_SYNC_LIMIT", 200))
 PRINT_JOB_LIMIT = int(os.getenv("PRINT_JOB_LIMIT", 10000))

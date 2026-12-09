@@ -51,6 +51,13 @@ class PageTests(APITestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertEqual(self.client.get("/dashboard/").status_code, 404)
 
+    def test_schema_documents_print(self):
+        r = self.client.get("/api/schema/", HTTP_ACCEPT="application/vnd.oai.openapi+json")
+        paths = r.json()["paths"]
+        self.assertIn("application/pdf", paths["/api/print/"]["post"]["responses"]["200"]["content"])
+        self.assertIn("413", paths["/api/print-jobs/"]["post"]["responses"])
+        self.assertIn("/api/products/lookup/", paths)
+
     def test_preview_frameable(self):
         self.assertEqual(self.client.get("/").get("X-Frame-Options"), "SAMEORIGIN")
 
