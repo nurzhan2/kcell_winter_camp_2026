@@ -94,3 +94,11 @@ library: стоит поправить вручную: sale-red (QR 13 мм -> 1
 
 ## core -> api
 - smart/urls.py подключён в config/urls.py ДО router: /api/templates/lint/, /autofix/, /generate/ иначе ловит detail-маршрут шаблона. Прошу добавить lint, autofix, generate в зарезервированные slug (как preview, import).
+
+## core: ИИ-генерация (core/services/ai.py, smart/)
+- Модель по умолчанию claude-opus-5-5 (сверено через Context7 по примерам anthropic-sdk-python), переопределяется env AI_MODEL. Пакет anthropic в requirements.txt.
+- Цикл: ответ -> parse JSON -> validate_template -> lint_template; ошибки валидации и замечания error/warning уходят модели обратно, максимум 3 итерации; что осталось и чинится механически, доделывает autofix (в log строка "autofix").
+- Ошибки API: 503 нет ключа, 400 нет prompt/фото или формат фото, 422 шаблон не прошёл валидацию за 3 итерации, 502 Anthropic недоступен.
+- Фото: PNG/JPEG/GIF/WEBP уходят image-блоком, PDF уходит document-блоком (API растеризует сам), поэтому pillow/pdfium не ставили.
+- Живой прогон (шаг 5) НЕ выполнен: на машине агента нет ANTHROPIC_API_KEY (ни в процессе, ни в User/Machine env). Запуск одной командой: `python manage.py ai_demo` -> templates_library/ai-sale-prompt.json, ai-sample-21.json и лог итераций сюда же.
+- editor: GET /api/ai/status -> {"enabled", "model", "max_iterations"}; POST /api/templates/generate/ JSON {"prompt"} или multipart prompt + image; ответ {"template", "lint", "iterations", "log": [{"iteration", "errors", "score", "grade", "issues", "tokens"}]}.
