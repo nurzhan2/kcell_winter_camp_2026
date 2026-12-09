@@ -24,7 +24,7 @@ android {
 
     buildTypes {
         release {
-            // демо-сборка подписана debug-ключом
+            // РґРµРјРѕ-СЃР±РѕСЂРєР° РїРѕРґРїРёСЃР°РЅР° debug-РєР»СЋС‡РѕРј
             signingConfig = signingConfigs.getByName("debug")
         }
     }
