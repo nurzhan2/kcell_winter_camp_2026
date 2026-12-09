@@ -186,16 +186,18 @@ def healthz(request):
         with connection.cursor() as c:
             c.execute("SELECT 1")
         res["db"] = "ok"
-    except Exception as e:
-        res["db"], ok = f"error: {e}", False
+    except Exception:
+        log.exception("healthz: db")
+        res["db"], ok = "error", False
     if settings.REDIS_URL:
         import redis
 
         try:
             redis.Redis.from_url(settings.REDIS_URL, socket_timeout=1, socket_connect_timeout=1).ping()
             res["redis"] = "ok"
-        except Exception as e:
-            res["redis"], ok = f"error: {e}", False
+        except Exception:
+            log.exception("healthz: redis")
+            res["redis"], ok = "error", False
     else:
         res["redis"] = "skipped"
     return JsonResponse(res, status=200 if ok else 503)

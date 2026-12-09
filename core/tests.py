@@ -70,9 +70,9 @@ class PageTests(APITestCase):
 
     @override_settings(REDIS_URL="redis://127.0.0.1:1/0")
     def test_healthz_redis_down(self):
-        r = self.client.get("/healthz")
-        self.assertEqual((r.status_code, r.json()["db"]), (503, "ok"))
-        self.assertTrue(r.json()["redis"].startswith("error"))
+        with self.assertLogs("core", "ERROR"):
+            r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()), (503, {"db": "ok", "redis": "error"}))
 
     def test_api_request_logged(self):
         with self.assertLogs("core.http", "INFO") as logs:
