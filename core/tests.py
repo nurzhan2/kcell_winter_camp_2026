@@ -68,6 +68,10 @@ class PageTests(APITestCase):
             r = self.client.get("/m/sw.js")
             self.assertEqual((r["Service-Worker-Allowed"], r["Content-Type"]), ("/m/", "application/javascript"))
             r.close()
+        # реальный файл mobile
+        r = self.client.get("/m/sw.js")
+        self.assertEqual((r.status_code, r["Service-Worker-Allowed"]), (200, "/m/"))
+        r.close()
         with patch("core.views.finders.find", return_value=None):
             self.assertEqual(self.client.get("/m/sw.js").status_code, 404)
 
