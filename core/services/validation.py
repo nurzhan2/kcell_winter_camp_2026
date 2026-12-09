@@ -93,6 +93,9 @@ def validate_template(data, product=None):
                 errors.append(f"{where}: decoration может быть: {', '.join(sorted(DECORATIONS))}")
             if "font_size" in el and not (isinstance(el["font_size"], (int, float)) and el["font_size"] > 0):
                 errors.append(f"{where}: font_size должен быть числом больше 0")
+            weight = el.get("weight", 400)
+            if not (isinstance(weight, int) and not isinstance(weight, bool) and 100 <= weight <= 900):
+                errors.append(f"{where}: weight должен быть числом от 100 до 900, например 400 или 700")
             if el.get("fit") not in (None, "shrink"):
                 errors.append(f"{where}: fit может быть только shrink")
         elif kind in ("rect", "circle"):

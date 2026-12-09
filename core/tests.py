@@ -317,6 +317,14 @@ class RealRenderTests(APITestCase):
             r = self.client.get(f"/api/templates/{t.slug}/preview/", {"product": "apple-airpods-5-white"})
             self.assertContains(r, "<section", msg_prefix=t.slug)
 
+    def test_text_weight_must_be_number(self):
+        draft = {"width_mm": 40, "height_mm": 20, "elements": [
+            {"id": "t", "type": "text", "x": 1, "y": 1, "w": 30, "h": 6, "bind": "name", "weight": "bold"}]}
+        for url in ("/api/templates/preview/", "/api/templates/lint/"):
+            r = self.client.post(url, {"template": draft}, format="json")
+            self.assertEqual(r.status_code, 400, url)
+            self.assertIn("weight", r.json()["errors"][0])
+
     def test_draft_preview_real_errors(self):
         draft = {"width_mm": 25, "height_mm": 28, "elements": [
             {"id": "qr", "type": "qr", "x": 4, "y": 9, "w": 17, "h": 17, "bind": "qr_data"},
