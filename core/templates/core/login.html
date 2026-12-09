@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход · Конструктор ценников</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07060b;--bg2:#0f0d17;--fg:#f4f2fa;--muted:#9a95ad;--a1:#8b5cf6;--a2:#d946ef;--a3:#22d3ee;--line:rgba(255,255,255,.08);--err:#fb7185}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:inherit}
+.blob{position:fixed;border-radius:50%;filter:blur(90px);opacity:.45;pointer-events:none}
+.blob.b1{width:480px;height:480px;background:var(--a1);top:-160px;left:-120px}
+.blob.b2{width:380px;height:380px;background:var(--a2);bottom:-140px;right:-100px}
+.card{position:relative;width:min(420px,90vw);padding:44px 40px;border-radius:28px;border:1px solid var(--line);background:rgba(15,13,23,.85);backdrop-filter:blur(12px)}
+.logo{display:inline-block;margin-bottom:28px;font-family:Unbounded;font-weight:800;font-size:16px;text-decoration:none}
+.title{font-family:Unbounded;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.grad{background:linear-gradient(90deg,var(--a1),var(--a2),var(--a3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hint{margin-top:12px;color:var(--muted);font-size:14px;line-height:1.5}
+.form{display:grid;gap:16px;margin-top:32px}
+.field{display:grid;gap:8px;font-size:13px;color:var(--muted)}
+.input{width:100%;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);font:inherit;font-size:15px;outline:none;transition:border-color .2s}
+.input:focus{border-color:var(--a1)}
+.errors{padding:12px 14px;border-radius:12px;background:rgba(251,113,133,.1);color:var(--err);font-size:14px;line-height:1.4}
+.btn{margin-top:8px;padding:15px 24px;border:0;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2));color:var(--fg);font:inherit;font-weight:600;font-size:15px;cursor:pointer;transition:transform .2s}
+.btn:hover{transform:translateY(-2px)}
+.back{display:block;margin-top:24px;text-align:center;color:var(--muted);font-size:13px;text-decoration:none}
+.back:hover{color:var(--fg)}
+</style>
+</head>
+<body>
+<div class="blob b1"></div><div class="blob b2"></div>
+<main class="card">
+  <a class="logo" href="/">Kcell · Ценники</a>
+  <h1 class="title">Вход в <span class="grad">редактор</span></h1>
+  <p class="hint">Смотреть шаблоны и печатать можно без входа. Чтобы сохранять и импортировать шаблоны, войдите.</p>
+  <form class="form" method="post" action="{% url 'login' %}">
+    {% csrf_token %}
+    {% if form.errors %}<div class="errors">Неверный логин или пароль</div>{% endif %}
+    <label class="field">Логин
+      <input class="input" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}">
+    </label>
+    <label class="field">Пароль
+      <input class="input" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <input type="hidden" name="next" value="{{ next|default:'/editor/' }}">
+    <button class="btn" type="submit">Войти</button>
+  </form>
+  <a class="back" href="/editor/">← Вернуться в редактор</a>
+</main>
+</body>
+</html>

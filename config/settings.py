@@ -100,6 +100,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Session первым: без входа 403 без WWW-Authenticate, браузер не покажет окно Basic.
+    # Basic оставлен для curl -u user:pass.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.BasicAuthentication",
+    ],
     "EXCEPTION_HANDLER": "core.views.exception_handler",
 }
 
@@ -111,9 +117,17 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
 }
 
+if "test" in sys.argv:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # только скорость тестов
+
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/editor/"
+LOGOUT_REDIRECT_URL = "/"
+
 # лимиты на размер задания печати
 PRINT_SYNC_LIMIT = int(os.getenv("PRINT_SYNC_LIMIT", 200))
 PRINT_JOB_LIMIT = int(os.getenv("PRINT_JOB_LIMIT", 10000))
+SYNC_LIMIT = int(os.getenv("SYNC_LIMIT", 10000))
 
 
 # Password validation
