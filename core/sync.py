@@ -1,6 +1,7 @@
 """Синхронизация товаров с учётной системой (выгрузка 1С: JSON или CSV)."""
 import csv
 import io
+import math
 import re
 
 from django.core.validators import validate_slug
@@ -57,6 +58,10 @@ def merge(old, new):
     return out
 
 
+def money(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
+
+
 def check(rows, existing):
     errors = []
     if not isinstance(rows, list):
@@ -80,11 +85,15 @@ def check(rows, existing):
         if pid not in existing and not row.get("name"):
             errors.append(f"{where}: новому товару нужен name")
         for k in ("price_with_tariff", "price_without_tariff"):
-            if k in row and not isinstance(row[k], (int, float)):
+            if k not in row:
+                continue
+            if not isinstance(row[k], (int, float)) or isinstance(row[k], bool):
                 errors.append(f"{where}: {k} не число: {row[k]!r}")
+            elif not money(row[k]):
+                errors.append(f"{where}: {k} должна быть не меньше 0: {row[k]!r}")
         inst = row.get("installment")
-        if inst is not None and not (isinstance(inst, dict) and all(isinstance(v, (int, float)) for v in inst.values())):
-            errors.append(f"{where}: installment должен быть объектом с числами")
+        if inst is not None and not (isinstance(inst, dict) and all(money(v) for v in inst.values())):
+            errors.append(f"{where}: installment должен быть объектом с неотрицательными числами")
     return errors
 
 

@@ -604,6 +604,13 @@ class ProductSyncTests(ServiceMocks):
             r = self.client.post("/api/products/sync/", rows[:2], format="json")
         self.assertEqual(r.status_code, 413)
 
+    def test_sync_rejects_negative_and_nan_prices(self):
+        before = Product.objects.get(pk=self.AIRPODS).data["price_with_tariff"]
+        for v in ("-1", "nan", "inf"):
+            r = self.post_csv(f"id;price_with_tariff\n{self.AIRPODS};{v}\n")
+            self.assertEqual(r.status_code, 400, v)
+        self.assertEqual(Product.objects.get(pk=self.AIRPODS).data["price_with_tariff"], before)
+
     def test_sync_makes_printed_tags_stale(self):
         body = {"template": "test-tag", "items": [{"product": self.AIRPODS, "copies": 5}]}
         self.make_tpl()
