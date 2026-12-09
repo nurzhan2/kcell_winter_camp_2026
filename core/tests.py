@@ -1,29 +1,287 @@
+import io
+import json
+import tempfile
+import uuid
+from unittest.mock import patch
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
+from core.models import PrintJob, Product, Template
+from core.services.layout import Layout
 
-class ApiTests(APITestCase):
-    def make_sub(self, phone="+77011234567"):
-        r = self.client.post("/api/subscribers/", {"phone": phone, "name": "Test"})
-        self.assertEqual(r.status_code, 201)
+TPL = {
+    "slug": "test-tag", "name": "Мини QR", "width_mm": 25, "height_mm": 28,
+    "elements": [{"id": "qr", "type": "qr", "x": 4, "y": 8, "w": 17, "h": 17, "bind": "qr_data"}],
+}
+PDF = b"%PDF-1.4 fake"
+
+
+class ServiceMocks(APITestCase):
+    """Сервисы пишет агент core: здесь проверяем только HTTP-слой."""
+
+    def setUp(self):
+        call_command("seed", stdout=io.StringIO())
+        mocks = {
+            "validation.validate_template": [],
+            "units.to_mm": None,
+            "layout.compute_layout": Layout(cols=7, rows=9, per_page=63, pages=1),
+            "render.render_document_html": "<html>doc</html>",
+            "pdf.html_to_pdf": PDF,
+        }
+        self.m = {}
+        for name, ret in mocks.items():
+            p = patch(f"core.services.{name}", return_value=ret)
+            self.m[name.split(".")[1]] = p.start()
+            self.addCleanup(p.stop)
+        self.m["to_mm"].side_effect = float
+
+    def make_tpl(self, **kw):
+        r = self.client.post("/api/templates/", {**TPL, **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
         return r.json()
 
-    def test_subscriber_flow(self):
-        sub = self.make_sub()
-        self.assertEqual(self.client.post("/api/subscribers/", {"phone": sub["phone"], "name": "X"}).status_code, 400)
-        r = self.client.post(f"/api/subscribers/{sub['id']}/topup/", {"amount": "500"})
-        self.assertEqual(r.json()["balance"], "500.00")
-        self.assertEqual(self.client.post(f"/api/subscribers/{sub['id']}/topup/", {"amount": "-1"}).status_code, 400)
-        self.assertEqual(self.client.get("/api/subscribers/999/").status_code, 404)
 
-    def test_tickets(self):
-        sub = self.make_sub()
-        t = self.client.post("/api/tickets/", {"subscriber": sub["id"], "title": "no internet"}).json()
-        self.client.patch(f"/api/tickets/{t['id']}/", {"status": "closed"})
-        r = self.client.get("/api/tickets/", {"status": "closed"}).json()
-        self.assertEqual(r["results"][0]["id"], t["id"])
-        self.assertEqual(self.client.get("/api/tickets/stats/").json(), {"closed": 1})
+class PageTests(APITestCase):
+    def test_pages(self):
+        for url in ["/", "/editor/", "/m/", "/api/docs/", "/api/schema/"]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.assertEqual(self.client.get("/dashboard/").status_code, 404)
 
-    def test_html_page(self):
-        self.assertContains(self.client.get("/dashboard/"), "Тикеты")
-        self.assertEqual(self.client.get("/").status_code, 200)
-        self.assertEqual(self.client.get("/api/docs/").status_code, 200)
+    def test_schema_documents_print(self):
+        r = self.client.get("/api/schema/", HTTP_ACCEPT="application/vnd.oai.openapi+json")
+        paths = r.json()["paths"]
+        self.assertIn("application/pdf", paths["/api/print/"]["post"]["responses"]["200"]["content"])
+        self.assertIn("413", paths["/api/print-jobs/"]["post"]["responses"])
+        self.assertIn("/api/products/lookup/", paths)
+
+    def test_preview_frameable(self):
+        self.assertEqual(self.client.get("/").get("X-Frame-Options"), "SAMEORIGIN")
+
+    def test_service_worker(self):
+        f = tempfile.NamedTemporaryFile("w", suffix=".js", delete=False)
+        f.write("self.addEventListener('fetch', () => {})")
+        f.close()
+        with patch("core.views.finders.find", return_value=f.name):
+            r = self.client.get("/m/sw.js")
+            self.assertEqual((r["Service-Worker-Allowed"], r["Content-Type"]), ("/m/", "application/javascript"))
+            r.close()
+        with patch("core.views.finders.find", return_value=None):
+            self.assertEqual(self.client.get("/m/sw.js").status_code, 404)
+
+    def test_healthz(self):
+        self.assertEqual(self.client.get("/healthz").json(), {"db": "ok", "redis": "skipped"})
+
+    @override_settings(REDIS_URL="redis://127.0.0.1:1/0")
+    def test_healthz_redis_down(self):
+        with self.assertLogs("core", "ERROR"):
+            r = self.client.get("/healthz")
+        self.assertEqual((r.status_code, r.json()), (503, {"db": "ok", "redis": "error"}))
+
+    def test_api_request_logged(self):
+        with self.assertLogs("core.http", "INFO") as logs:
+            self.client.get("/api/products/")
+        self.assertIn("duration_ms=", logs.output[0])
+
+
+class SeedTests(APITestCase):
+    def test_seed_idempotent(self):
+        call_command("seed", stdout=io.StringIO())
+        call_command("seed", stdout=io.StringIO())
+        p = Product.objects.get(id="apple-airpods-5-white")
+        self.assertEqual(p.data["installment"]["months"], 12)
+        self.assertTrue(p.qr_data.startswith("https://"))
+
+
+class ProductTests(ServiceMocks):
+    def test_list_and_search(self):
+        r = self.client.get("/api/products/").json()
+        self.assertEqual(r["count"], Product.objects.count())
+        r = self.client.get("/api/products/", {"search": "airpods"}).json()
+        self.assertEqual([p["id"] for p in r["results"]], ["apple-airpods-5-white"])
+
+    def test_lookup_by_qr(self):
+        r = self.client.get("/api/products/lookup/", {"qr": "https://activ.kz/shop/shorturl/pdf8dn/"})
+        self.assertEqual(r.json()["id"], "apple-airpods-5-white")
+        # без слеша на конце тоже находим
+        r = self.client.get("/api/products/lookup/", {"qr": "https://activ.kz/shop/shorturl/pdf8dn"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.client.get("/api/products/lookup/", {"qr": "https://x.kz/"}).status_code, 404)
+        self.assertEqual(self.client.get("/api/products/lookup/").status_code, 400)
+
+
+class TemplateTests(ServiceMocks):
+    def test_crud_and_version(self):
+        t = self.make_tpl()
+        self.assertEqual(t["version"], 1)
+        self.assertEqual(self.client.get("/api/templates/test-tag/").json()["width_mm"], 25)
+
+        r = self.client.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json").json()
+        self.assertEqual((r["version"], r["width_mm"], r["height_mm"]), (2, 30, 28))
+        # тот же контент -> версия не растёт
+        r = self.client.patch("/api/templates/test-tag/", {"width_mm": 30}, format="json").json()
+        self.assertEqual(r["version"], 2)
+
+        r = self.client.put("/api/templates/test-tag/", {**TPL, "slug": "other", "name": "Новое"}, format="json").json()
+        self.assertEqual((r["slug"], r["name"], r["version"]), ("test-tag", "Новое", 3))
+
+        self.assertIn("test-tag", [t["slug"] for t in self.client.get("/api/templates/").json()["results"]])
+        self.assertEqual(self.client.delete("/api/templates/test-tag/").status_code, 204)
+        self.assertEqual(self.client.get("/api/templates/test-tag/").status_code, 404)
+
+    def test_conflict(self):
+        self.make_tpl()
+        self.assertEqual(self.client.post("/api/templates/", TPL, format="json").status_code, 409)
+
+    def test_invalid_template_400(self):
+        self.m["validate_template"].return_value = ["qr: выходит за границы ценника"]
+        r = self.client.post("/api/templates/", TPL, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json(), {"errors": ["qr: выходит за границы ценника"]})
+        self.assertFalse(Template.objects.filter(slug="test-tag").exists())
+
+    def test_bad_slug_400(self):
+        r = self.client.post("/api/templates/", {**TPL, "slug": "плохой slug"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("slug", r.json()["errors"][0])
+
+    def test_import(self):
+        f = SimpleUploadedFile("t.json", json.dumps(TPL).encode())
+        self.assertEqual(self.client.post("/api/templates/import/", {"file": f}).status_code, 201)
+        f = SimpleUploadedFile("t.json", json.dumps({**TPL, "width_mm": 40}).encode())
+        r = self.client.post("/api/templates/import/", {"file": f})
+        self.assertEqual((r.status_code, r.json()["version"]), (200, 2))
+        r = self.client.post("/api/templates/import/", {"file": SimpleUploadedFile("t.json", b"{oops")})
+        self.assertEqual(r.status_code, 400)
+
+    def test_preview(self):
+        self.make_tpl()
+        r = self.client.get("/api/templates/test-tag/preview/", {"product": "apple-airpods-5-white"})
+        self.assertEqual(r["Content-Type"], "text/html; charset=utf-8")
+        self.assertContains(r, "<html>doc</html>")
+        (tpl, items), kw = self.m["render_document_html"].call_args
+        self.assertEqual((tpl["version"], items[0][0]["id"], items[0][1], kw), (1, "apple-airpods-5-white", 1, {"cut_marks": False}))
+        self.assertEqual(self.client.get("/api/templates/test-tag/preview/", {"product": "nope"}).status_code, 404)
+
+
+class PrintTests(ServiceMocks):
+    def body(self, copies=4, **kw):
+        return {"template": "test-tag", "items": [{"product": "apple-airpods-5-white", "copies": copies}], **kw}
+
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+
+    def test_print_pdf(self):
+        r = self.client.post("/api/print/", self.body(), format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertEqual(r.content, PDF)
+        self.assertEqual((r["X-Pages"], r["X-Tags"]), ("1", "4"))
+        tpl, items = self.m["render_document_html"].call_args.args
+        self.assertEqual(items[0][1], 4)
+        self.assertEqual(self.m["render_document_html"].call_args.kwargs,
+                         {"page": "A4", "margin": 8, "gap": 2, "cut_marks": True})
+
+    def test_print_preview_html(self):
+        r = self.client.post("/api/print/preview/", self.body(cut_marks=False), format="json")
+        self.assertContains(r, "<html>doc</html>")
+        self.assertFalse(self.m["render_document_html"].call_args.kwargs["cut_marks"])
+        self.m["html_to_pdf"].assert_not_called()
+
+    def test_errors(self):
+        self.assertEqual(self.client.post("/api/print/", self.body(copies=201), format="json").status_code, 413)
+        self.assertEqual(self.client.post("/api/print/", {**self.body(), "template": "nope"}, format="json").status_code, 404)
+        r = self.client.post("/api/print/", {"template": "test-tag", "items": [{"product": "nope"}]}, format="json")
+        self.assertEqual(r.status_code, 404)
+        r = self.client.post("/api/print/", self.body(copies=0), format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("items: 0: copies:", r.json()["errors"][0])
+        self.m["compute_layout"].side_effect = ValueError("ценник больше листа")
+        r = self.client.post("/api/print/", self.body(), format="json")
+        self.assertEqual(r.json(), {"errors": ["ценник больше листа"]})
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class PrintJobTests(ServiceMocks):
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+
+    def post_job(self, copies=300):
+        body = {"template": "test-tag", "items": [{"product": "apple-airpods-5-white", "copies": copies}]}
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post("/api/print-jobs/", body, format="json")
+        return r
+
+    def test_eager_job_done(self):
+        self.m["compute_layout"].return_value = Layout(cols=7, rows=9, per_page=63, pages=5)
+        r = self.post_job()
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual(r.json()["status"], "queued")
+        job = self.client.get(f"/api/print-jobs/{r.json()['id']}/").json()
+        self.assertEqual((job["status"], job["pages"], job["tags"], job["template_version"]), ("done", 5, 300, 1))
+        self.assertIsNotNone(job["duration_ms"])
+        self.assertTrue(job["download_url"].endswith("/download/"))
+        d = self.client.get(job["download_url"])
+        self.assertEqual(d["Content-Type"], "application/pdf")
+        self.assertEqual(b"".join(d.streaming_content), PDF)
+
+    def test_job_uses_snapshot(self):
+        r = self.post_job()
+        self.client.patch("/api/templates/test-tag/", {"width_mm": 40}, format="json")
+        job = PrintJob.objects.get(pk=r.json()["id"])
+        self.assertEqual(job.request["_template"]["width_mm"], 25)
+
+    def test_failed_job(self):
+        self.m["html_to_pdf"].side_effect = RuntimeError("chromium упал")
+        with self.assertLogs("core", "ERROR"):
+            r = self.post_job()
+        job = self.client.get(f"/api/print-jobs/{r.json()['id']}/").json()
+        self.assertEqual((job["status"], job["error"], job["download_url"]), ("failed", "chromium упал", None))
+        self.assertEqual(self.client.get(f"/api/print-jobs/{r.json()['id']}/download/").status_code, 409)
+
+    def test_limit_and_404(self):
+        self.assertEqual(self.post_job(copies=10001).status_code, 413)
+        self.assertEqual(self.client.get(f"/api/print-jobs/{uuid.uuid4()}/").status_code, 404)
+
+    def test_jobs_list_no_n_plus_one(self):
+        for _ in range(3):
+            self.post_job(copies=5)
+        with self.assertNumQueries(2):  # count + выборка с select_related
+            r = self.client.get("/api/print-jobs/", {"status": "done"})
+        self.assertEqual(r.json()["count"], 3)
+        self.assertEqual(r.json()["results"][0]["template"], "test-tag")
+
+
+class RealRenderTests(APITestCase):
+    """Без моков: шаблоны из templates_library + настоящие сервисы core."""
+
+    def setUp(self):
+        call_command("seed", stdout=io.StringIO())
+
+    def test_library_templates_valid_and_render(self):
+        from core.services.validation import validate_template
+
+        self.assertGreaterEqual(Template.objects.count(), 3)
+        for t in Template.objects.all():
+            self.assertEqual(validate_template(t.as_dict()), [], t.slug)
+            r = self.client.get(f"/api/templates/{t.slug}/preview/", {"product": "apple-airpods-5-white"})
+            self.assertContains(r, "<section", msg_prefix=t.slug)
+
+    def test_print_preview_moves_to_next_sheet(self):
+        body = {"template": "full-installment", "items": [{"product": "apple-airpods-5-white", "copies": 9}]}
+        html = self.client.post("/api/print/preview/", body, format="json").content.decode()
+        self.assertGreater(html.count('class="sheet"'), 1)
+
+    def test_print_real_pdf(self):
+        from pypdf import PdfReader
+
+        body = {"template": "mini-qr", "items": [{"product": "apple-airpods-5-white", "copies": 3},
+                                                 {"product": "samsung-galaxy-s25-fe-128-white", "copies": 2}]}
+        r = self.client.post("/api/print/", body, format="json")
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertEqual(len(PdfReader(io.BytesIO(r.content)).pages), int(r["X-Pages"]))

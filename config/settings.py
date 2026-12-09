@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -21,12 +22,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-vhw&b@iqe*n@=63d-g$iz1fd_jm4*@^+^t%5&#2c__68l&j^7o"
+SECRET_KEY = os.getenv("SECRET_KEY") or "django-insecure-vhw&b@iqe*n@=63d-g$iz1fd_jm4*@^+^t%5&#2c__68l&j^7o"
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DJANGO_DEBUG", "1") == "1"
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
+CSRF_TRUSTED_ORIGINS = [o for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 
 # Application definition
@@ -45,6 +47,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.middleware.TimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -55,6 +58,8 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+# превью ценников открываются в iframe редактора и мобилки
+X_FRAME_OPTIONS = "SAMEORIGIN"
 
 TEMPLATES = [
     {
@@ -94,7 +99,20 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "core.views.exception_handler",
 }
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Kcell: конструктор ценников",
+    "DESCRIPTION": "Шаблоны ценников в JSON (мм/см) -> HTML-превью -> PDF на A4 с переносом на следующие листы. "
+                   "Синхронно /api/print/ или очередью /api/print-jobs/.",
+    "VERSION": "1.0.0",
+    "COMPONENT_SPLIT_REQUEST": True,
+}
+
+# лимиты на размер задания печати
+PRINT_SYNC_LIMIT = int(os.getenv("PRINT_SYNC_LIMIT", 200))
+PRINT_JOB_LIMIT = int(os.getenv("PRINT_JOB_LIMIT", 10000))
 
 
 # Password validation
@@ -132,6 +150,15 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "media/"
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
+
+# Celery: локально без Redis задачи выполняются сразу (eager), в compose через redis + worker
+REDIS_URL = os.getenv("REDIS_URL", "")
+CELERY_BROKER_URL = REDIS_URL or "memory://"
+CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "1" if not REDIS_URL else "0") == "1"
+CELERY_TASK_IGNORE_RESULT = True
 
 
 # Email
@@ -141,4 +168,13 @@ MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
+}
+
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "loggers": {"core": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "WARNING" if "test" in sys.argv else "INFO"), "propagate": False}},
 }
