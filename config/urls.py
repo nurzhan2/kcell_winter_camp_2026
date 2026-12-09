@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/print/", views.print_pdf, name="print"),
     path("api/print/preview/", views.print_preview, name="print-preview"),
+    path("", include("ops.urls")),
     path("api/", include(router.urls)),
     path("editor/", TemplateView.as_view(template_name="editor/index.html"), name="editor"),
     path("m/sw.js", views.service_worker, name="sw"),
