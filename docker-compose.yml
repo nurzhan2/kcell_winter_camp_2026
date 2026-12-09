@@ -28,7 +28,8 @@ services:
 
   worker:
     <<: *app
-    command: celery -A config worker -l info --concurrency 2
+    # threads, не prefork: pdf.py держит браузер в потоке, который не переживает fork
+    command: celery -A config worker -l info --pool threads --concurrency ${WORKER_CONCURRENCY:-2}
 
   db:
     image: postgres:16

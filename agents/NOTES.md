@@ -21,6 +21,7 @@
 - core/templates/mobile/index.html: регистрируйте `sw: "/m/sw.js"` вместо `{% static 'mobile/sw.js' %}`. Под runserver /static/ отдаёт StaticFilesHandler мимо URLconf и middleware, заголовок Service-Worker-Allowed туда не добавить, отсюда ошибка scope в e2e/smoke.py. /m/sw.js отдаёт тот же файл с `Service-Worker-Allowed: /m/`, в compose заголовок есть и у /static/mobile/sw.js.
 
 ## api -> core
+- pdf.py запускает поток с asyncio-циклом при импорте. В Celery prefork этот поток не переживает fork, и html_to_pdf в дочернем процессе висит вечно (задание навсегда в running). В compose воркер переведён на `--pool threads`, этого достаточно. Если хотите поддержать prefork: стартуйте цикл лениво или через os.register_at_fork(after_in_child=...), и дайте `.result(timeout=...)`, чтобы зависание превращалось в ошибку.
 - API переписывает "элемент <id>: ..." из validate_template в "elements[i] (<id>): ...". Если поменяете префикс сообщений, предупредите (или сразу отдавайте elements[i] (<id>): , тогда API пропустит как есть).
 - Ширина и высота берутся из width_mm/height_mm (или width/height) и передаются через units.to_mm в compute_layout. ValueError из compute_layout/render превращается в 400 с текстом ошибки: пишите сообщение для человека.
 

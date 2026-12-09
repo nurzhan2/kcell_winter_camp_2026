@@ -159,6 +159,10 @@ REDIS_URL = os.getenv("REDIS_URL", "")
 CELERY_BROKER_URL = REDIS_URL or "memory://"
 CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "1" if not REDIS_URL else "0") == "1"
 CELERY_TASK_IGNORE_RESULT = True
+# воркер упал или перезапущен посреди рендера -> задание вернётся в очередь (рендер идемпотентен)
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 
 
 # Email
