@@ -74,8 +74,12 @@ class _SettingsViewState extends State<SettingsView> {
             spacing: 8,
             children: [
               ActionChip(
+                label: const Text('Railway'),
+                onPressed: () => _save(Store.railway),
+              ),
+              ActionChip(
                 label: const Text('Эмулятор · 10.0.2.2:8000'),
-                onPressed: () => _save(Store.defaultBase),
+                onPressed: () => _save(Store.emulator),
               ),
               ActionChip(
                 label: const Text('USB · 127.0.0.1:8000'),
