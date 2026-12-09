@@ -1,0 +1,73 @@
+// Левая колонка: список шаблонов, новый, импорт JSON
+(function () {
+  const ul = document.getElementById('tpl-list');
+  let items = [];
+
+  const rows = (d) => (Array.isArray(d) ? d : d.results || []);
+
+  async function load() {
+    items = rows(await ED.api('GET', '/api/templates/'));
+    draw();
+  }
+
+  function draw() {
+    ul.innerHTML = '';
+    items.forEach((t) => {
+      const li = document.createElement('li');
+      li.className = ED.tpl && ED.tpl.slug === t.slug && !ED.isNew ? 'on' : '';
+      li.innerHTML = '<b></b><small></small>';
+      li.firstChild.textContent = t.name;
+      li.lastChild.textContent = `${t.slug} · ${t.width_mm}×${t.height_mm} мм`;
+      li.onclick = () => open(t.slug);
+      ul.appendChild(li);
+    });
+  }
+
+  async function open(slug) {
+    if (ED.dirty && !confirm('Есть несохранённые изменения. Открыть другой шаблон?')) return;
+    ED.setTemplate(await ED.api('GET', `/api/templates/${slug}/`), false);
+  }
+
+  // единая точка смены черновика: перерисовывают все панели
+  ED.setTemplate = function (t, isNew) {
+    ED.tpl = ED.clone(t);
+    ED.isNew = !!isNew;
+    ED.dirty = !!isNew;
+    ED.sel = null;
+    ED.errors = [];
+    draw();
+    ED.emit('template');
+  };
+
+  ED.refreshList = load;
+
+  document.getElementById('btn-new').onclick = () => {
+    if (ED.dirty && !confirm('Есть несохранённые изменения. Создать новый?')) return;
+    ED.setTemplate({slug: 'new-template', name: 'Новый шаблон', version: 1, width_mm: 85, height_mm: 60,
+      background: '#ffffff', border: {color: '#b5b5b5', style: 'dashed', radius_mm: 3}, elements: []}, true);
+  };
+
+  const file = document.getElementById('file-import');
+  document.getElementById('btn-import').onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0];
+    file.value = '';
+    if (!f) return;
+    try {
+      let t;
+      if (ED.USE_MOCK) t = await ED.api('POST', '/api/templates/import/', JSON.parse(await f.text()));
+      else { const fd = new FormData(); fd.append('file', f); t = await ED.api('POST', '/api/templates/import/', fd); }
+      await load();
+      ED.setTemplate(t, false);
+      ED.status('Импортирован: ' + t.slug, 'ok');
+    } catch (e) {
+      ED.status('Импорт не удался: ' + ((e.data && e.data.errors) || [e.message || e.status]).join('; '), 'err');
+    }
+  };
+
+  const mock = document.getElementById('mock-toggle');
+  mock.checked = ED.USE_MOCK;
+  mock.onchange = () => { localStorage.setItem('ed_mock', mock.checked ? '1' : '0'); location.reload(); };
+
+  load().catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));
+})();
