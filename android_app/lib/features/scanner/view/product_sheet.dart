@@ -83,20 +83,15 @@ class ProductSheet extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
+                    child: OutlinedButton(
                       onPressed: () => Navigator.pop(context, SheetAction.more),
-                      icon: const Icon(Icons.qr_code_scanner_rounded),
-                      label: const Text('Сканировать ещё'),
+                      child: const Text('Сканировать ещё'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: p.stale != null
                         ? FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Brand.crimson,
-                              foregroundColor: Colors.white,
-                            ),
                             onPressed: () {
                               HapticFeedback.heavyImpact();
                               Navigator.pop(context, SheetAction.print);
