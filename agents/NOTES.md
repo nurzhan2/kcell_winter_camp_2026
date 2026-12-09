@@ -60,3 +60,11 @@
 (около 10 КБ PDF на ценник); следующий шаг - несколько воркеров Celery, у каждого свой браузер.
 - editor: POST /api/templates/preview/ с телом {"template": {черновик шаблона}, "product": "<id>"} -> text/html одного ценника, без сохранения; 400 {"errors": [...]} при невалидном шаблоне. Эндпоинт в api есть, редактор шлёт его первым; на 404/405 откатывается на PUT + GET /api/templates/{slug}/preview/ (при этом версия шаблона растёт на каждую правку).
 - Горячие клавиши редактора: Ctrl+Z / Ctrl+Y, стрелки 0.5 мм (Shift 5 мм), Ctrl+D, Delete, Alt при перетаскивании отключает направляющие.
+## ops (раунд 2)
+- Для library: добавь в навигацию лендинга (core/templates/core/landing.html, `<div class="links">`) ссылку `<a href="/stats/">Статистика</a>`. Сам landing.html не правил. Страница /stats/ в том же стиле (тёмный фон, Unbounded/Inter, градиент a1-a2-a3), обновляется раз в 30 с.
+- /metrics (Prometheus text 0.0.4, без prometheus_client): pricetags_tags_printed_total, pricetags_jobs_total{status}, pricetags_render_seconds (summary p50/p95 + _sum/_count), pricetags_queue_depth (только с REDIS_URL, длина списка celery), pricetags_stale_products / pricetags_stale_tags (только если есть core/pricing.py от api), pricetags_tag_cache_{hits,misses}_total (на процесс).
+- Все цифры считаются по PrintJob со статусом done. В main синхронный /api/print/ задание не пишет, поэтому в статистику попадает только после мержа agent/api (там print_pdf создаёт PrintJob status=done). Устаревшие ценники: на /stats прочерк, пока core.pricing нет в сборке, после мержа api цифра появится сама.
+- Версии шаблонов: ops.TemplateVersion, снапшот через post_save Template, когда version выросла; миграция 0002 снимает текущую версию всех существующих шаблонов. API для editor (панель «История»):
+  - GET /api/templates/{slug}/versions/ -> [{"n", "created_at", "elements": кол-во, "data": полный JSON}], новые сверху
+  - GET /api/templates/{slug}/versions/{n}/diff/?to=m (по умолчанию to = текущая) -> {"from","to","props": {поле: [было, стало]}, "added": [элементы], "removed": [элементы], "changed": [{"id", "fields": {поле: [было, стало]}}]}
+  - POST /api/templates/{slug}/versions/{n}/restore/ -> шаблон (как GET /api/templates/{slug}/), version += 1; нужен вход (403 без него), CSRF как у остальных POST.
