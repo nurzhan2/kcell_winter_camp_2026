@@ -94,7 +94,12 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.LimitOffsetPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "core.views.exception_handler",
 }
+
+# лимиты на размер задания печати
+PRINT_SYNC_LIMIT = int(os.getenv("PRINT_SYNC_LIMIT", 200))
+PRINT_JOB_LIMIT = int(os.getenv("PRINT_JOB_LIMIT", 10000))
 
 
 # Password validation

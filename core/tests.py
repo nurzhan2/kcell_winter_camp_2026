@@ -1,23 +1,167 @@
 import io
+import json
+from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from rest_framework.test import APITestCase
+
+from core.models import Product, Template
+from core.services.layout import Layout
+
+TPL = {
+    "slug": "mini-qr", "name": "Мини QR", "width_mm": 25, "height_mm": 28,
+    "elements": [{"id": "qr", "type": "qr", "x": 4, "y": 8, "w": 17, "h": 17, "bind": "qr_data"}],
+}
+PDF = b"%PDF-1.4 fake"
+
+
+class ServiceMocks(APITestCase):
+    """Сервисы пишет агент core: здесь проверяем только HTTP-слой."""
+
+    def setUp(self):
+        call_command("seed", stdout=io.StringIO())
+        mocks = {
+            "validation.validate_template": [],
+            "units.to_mm": None,
+            "layout.compute_layout": Layout(cols=7, rows=9, per_page=63, pages=1),
+            "render.render_tag_html": '<div class="tag">tag</div>',
+            "render.render_document_html": "<html>doc</html>",
+            "pdf.html_to_pdf": PDF,
+        }
+        self.m = {}
+        for name, ret in mocks.items():
+            p = patch(f"core.services.{name}", return_value=ret)
+            self.m[name.split(".")[1]] = p.start()
+            self.addCleanup(p.stop)
+        self.m["to_mm"].side_effect = float
+
+    def make_tpl(self, **kw):
+        r = self.client.post("/api/templates/", {**TPL, **kw}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
 
 
 class PageTests(APITestCase):
     def test_pages(self):
-        for url in ["/", "/editor/", "/m/", "/api/docs/"]:
+        for url in ["/", "/editor/", "/m/", "/api/docs/", "/api/schema/"]:
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.assertEqual(self.client.get("/dashboard/").status_code, 404)
 
 
 class SeedTests(APITestCase):
     def test_seed_idempotent(self):
-        from django.core.management import call_command
-
-        from core.models import Product
-
         call_command("seed", stdout=io.StringIO())
         call_command("seed", stdout=io.StringIO())
         p = Product.objects.get(id="apple-airpods-5-white")
         self.assertEqual(p.data["installment"]["months"], 12)
         self.assertTrue(p.qr_data.startswith("https://"))
+
+
+class ProductTests(ServiceMocks):
+    def test_list_and_search(self):
+        r = self.client.get("/api/products/").json()
+        self.assertEqual(r["count"], 3)
+        r = self.client.get("/api/products/", {"search": "airpods"}).json()
+        self.assertEqual([p["id"] for p in r["results"]], ["apple-airpods-5-white"])
+
+    def test_lookup_by_qr(self):
+        r = self.client.get("/api/products/lookup/", {"qr": "https://activ.kz/shop/shorturl/pdf8dn/"})
+        self.assertEqual(r.json()["id"], "apple-airpods-5-white")
+        # без слеша на конце тоже находим
+        r = self.client.get("/api/products/lookup/", {"qr": "https://activ.kz/shop/shorturl/pdf8dn"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.client.get("/api/products/lookup/", {"qr": "https://x.kz/"}).status_code, 404)
+        self.assertEqual(self.client.get("/api/products/lookup/").status_code, 400)
+
+
+class TemplateTests(ServiceMocks):
+    def test_crud_and_version(self):
+        t = self.make_tpl()
+        self.assertEqual(t["version"], 1)
+        self.assertEqual(self.client.get("/api/templates/mini-qr/").json()["width_mm"], 25)
+
+        r = self.client.patch("/api/templates/mini-qr/", {"width_mm": 30}, format="json").json()
+        self.assertEqual((r["version"], r["width_mm"], r["height_mm"]), (2, 30, 28))
+        # тот же контент -> версия не растёт
+        r = self.client.patch("/api/templates/mini-qr/", {"width_mm": 30}, format="json").json()
+        self.assertEqual(r["version"], 2)
+
+        r = self.client.put("/api/templates/mini-qr/", {**TPL, "slug": "other", "name": "Новое"}, format="json").json()
+        self.assertEqual((r["slug"], r["name"], r["version"]), ("mini-qr", "Новое", 3))
+
+        self.assertEqual(self.client.get("/api/templates/").json()["count"], 1)
+        self.assertEqual(self.client.delete("/api/templates/mini-qr/").status_code, 204)
+        self.assertEqual(self.client.get("/api/templates/mini-qr/").status_code, 404)
+
+    def test_conflict(self):
+        self.make_tpl()
+        self.assertEqual(self.client.post("/api/templates/", TPL, format="json").status_code, 409)
+
+    def test_invalid_template_400(self):
+        self.m["validate_template"].return_value = ["qr: выходит за границы ценника"]
+        r = self.client.post("/api/templates/", TPL, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json(), {"errors": ["qr: выходит за границы ценника"]})
+        self.assertFalse(Template.objects.exists())
+
+    def test_bad_slug_400(self):
+        r = self.client.post("/api/templates/", {**TPL, "slug": "плохой slug"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("slug", r.json()["errors"][0])
+
+    def test_import(self):
+        f = SimpleUploadedFile("t.json", json.dumps(TPL).encode())
+        self.assertEqual(self.client.post("/api/templates/import/", {"file": f}).status_code, 201)
+        f = SimpleUploadedFile("t.json", json.dumps({**TPL, "width_mm": 40}).encode())
+        r = self.client.post("/api/templates/import/", {"file": f})
+        self.assertEqual((r.status_code, r.json()["version"]), (200, 2))
+        r = self.client.post("/api/templates/import/", {"file": SimpleUploadedFile("t.json", b"{oops")})
+        self.assertEqual(r.status_code, 400)
+
+    def test_preview(self):
+        self.make_tpl()
+        r = self.client.get("/api/templates/mini-qr/preview/", {"product": "apple-airpods-5-white"})
+        self.assertEqual(r["Content-Type"], "text/html; charset=utf-8")
+        self.assertContains(r, '<div class="tag">tag</div>')
+        tpl, product = self.m["render_tag_html"].call_args.args
+        self.assertEqual((tpl["version"], product["id"]), (1, "apple-airpods-5-white"))
+        self.assertEqual(self.client.get("/api/templates/mini-qr/preview/", {"product": "nope"}).status_code, 404)
+
+
+class PrintTests(ServiceMocks):
+    def body(self, copies=4, **kw):
+        return {"template": "mini-qr", "items": [{"product": "apple-airpods-5-white", "copies": copies}], **kw}
+
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+
+    def test_print_pdf(self):
+        r = self.client.post("/api/print/", self.body(), format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertEqual(r.content, PDF)
+        self.assertEqual((r["X-Pages"], r["X-Tags"]), ("1", "4"))
+        tpl, items = self.m["render_document_html"].call_args.args
+        self.assertEqual(items[0][1], 4)
+        self.assertEqual(self.m["render_document_html"].call_args.kwargs,
+                         {"page": "A4", "margin": 8, "gap": 2, "cut_marks": True})
+
+    def test_print_preview_html(self):
+        r = self.client.post("/api/print/preview/", self.body(cut_marks=False), format="json")
+        self.assertContains(r, "<html>doc</html>")
+        self.assertFalse(self.m["render_document_html"].call_args.kwargs["cut_marks"])
+        self.m["html_to_pdf"].assert_not_called()
+
+    def test_errors(self):
+        self.assertEqual(self.client.post("/api/print/", self.body(copies=201), format="json").status_code, 413)
+        self.assertEqual(self.client.post("/api/print/", {**self.body(), "template": "nope"}, format="json").status_code, 404)
+        r = self.client.post("/api/print/", {"template": "mini-qr", "items": [{"product": "nope"}]}, format="json")
+        self.assertEqual(r.status_code, 404)
+        r = self.client.post("/api/print/", self.body(copies=0), format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("items: 0: copies:", r.json()["errors"][0])
+        self.m["compute_layout"].side_effect = ValueError("ценник больше листа")
+        r = self.client.post("/api/print/", self.body(), format="json")
+        self.assertEqual(r.json(), {"errors": ["ценник больше листа"]})
