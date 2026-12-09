@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/landing-stats/", views.landing_stats, name="landing-stats"),
     path("api/print/preview/", views.print_preview, name="print-preview"),
     path("api/", include("smart.urls")),  # раньше router: иначе /api/templates/lint/ = шаблон со slug lint
+    path("", include("ops.urls")),
     path("api/", include(router.urls)),
     path("login/", auth_views.LoginView.as_view(template_name="core/login.html", redirect_authenticated_user=True),
          name="login"),

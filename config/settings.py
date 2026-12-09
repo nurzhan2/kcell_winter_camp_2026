@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django_filters",
     "core",
     "smart",
+    "ops",
 ]
 
 MIDDLEWARE = [
