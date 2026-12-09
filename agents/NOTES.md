@@ -60,3 +60,14 @@
 (около 10 КБ PDF на ценник); следующий шаг - несколько воркеров Celery, у каждого свой браузер.
 - editor: POST /api/templates/preview/ с телом {"template": {черновик шаблона}, "product": "<id>"} -> text/html одного ценника, без сохранения; 400 {"errors": [...]} при невалидном шаблоне. Эндпоинт в api есть, редактор шлёт его первым; на 404/405 откатывается на PUT + GET /api/templates/{slug}/preview/ (при этом версия шаблона растёт на каждую правку).
 - Горячие клавиши редактора: Ctrl+Z / Ctrl+Y, стрелки 0.5 мм (Shift 5 мм), Ctrl+D, Delete, Alt при перетаскивании отключает направляющие.
+
+## library -> все: ruff check (pyproject.toml), замечания в чужих файлах, не правил
+Правила I001, B904, B905, UP031 пока в ignore в pyproject.toml. После правки вернуть (убрать из ignore).
+- config/urls.py:1 I001 порядок импортов (`ruff check --fix` чинит)
+- core/serializers.py:1 I001 порядок импортов
+- core/views.py:1 I001 порядок импортов
+- core/views.py:139 B904 `raise ... from err` внутри except
+- core/test_services.py:1 I001 порядок импортов
+- core/test_services.py:380 B905 `zip()` без `strict=`
+- core/services/render.py:57 UP031 percent-формат вместо format/f-строки
+- core/services/render.py:277 B905 `zip()` без `strict=`
