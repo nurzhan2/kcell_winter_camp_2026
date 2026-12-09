@@ -140,7 +140,8 @@ class PrintJob extends Equatable {
 
   bool get finished => status == JobStatus.done || status == JobStatus.failed;
 
-  String get title => name.isNotEmpty ? name : template;
+  String get title =>
+      name.isNotEmpty ? name : (template.isNotEmpty ? template : 'Без шаблона');
 
   /// Серверная запись + то, что знает только телефон (сервер отдаёт tags после рендера).
   PrintJob merge(PrintJob? local) => local == null

@@ -185,9 +185,9 @@ class _Summary extends StatelessWidget {
     final parts = [
       job.title,
       if (job.tags > 0)
-        '${job.tags} ${f.plural(job.tags, 'ценник', 'ценника', 'ценников')}',
+        '${f.money(job.tags)} ${f.plural(job.tags, 'ценник', 'ценника', 'ценников')}',
       if (job.pages > 0)
-        '${job.pages} ${f.plural(job.pages, 'лист', 'листа', 'листов')}',
+        '${f.money(job.pages)} ${f.plural(job.pages, 'лист', 'листа', 'листов')}',
       if (job.durationMs > 0) '${(job.durationMs / 1000).toStringAsFixed(1)} с',
     ];
     return Padding(

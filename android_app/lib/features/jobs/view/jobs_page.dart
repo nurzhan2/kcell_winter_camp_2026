@@ -123,9 +123,9 @@ class JobRow extends StatelessWidget {
     final j = job;
     final meta = [
       if (j.tags > 0)
-        '${j.tags} ${f.plural(j.tags, 'ценник', 'ценника', 'ценников')}',
+        '${f.money(j.tags)} ${f.plural(j.tags, 'ценник', 'ценника', 'ценников')}',
       if (j.pages > 0)
-        '${j.pages} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
+        '${f.money(j.pages)} ${f.plural(j.pages, 'лист', 'листа', 'листов')}',
       f.hhmm(j.created),
     ].where((x) => x.isNotEmpty).join(' · ');
     return InkWell(
