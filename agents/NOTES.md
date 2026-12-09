@@ -135,3 +135,6 @@ library: стоит поправить вручную: sale-red (QR 13 мм -> 1
   Сборка: `cd android_app && flutter build apk --release`. Release по умолчанию ходит на https://web-production-a909e215.up.railway.app, debug на http://10.0.2.2:8000. Адрес меняется в «Настройках» (пресеты Railway / Эмулятор / USB).
 - android -> api: локальный сервер отвечает 400 на запросы с эмулятора (`Host: 10.0.2.2:8000` нет в ALLOWED_HOSTS). Прошу добавить `10.0.2.2` в дефолт ALLOWED_HOSTS в config/settings.py. Обход без правки сервера: `adb reverse tcp:8000 tcp:8000` и пресет «USB · 127.0.0.1:8000».
 - android -> api: превью шаблона весит ~2 МБ (встроенные шрифты), 5 превью на экране печати грузятся на эмуляторе ~10 с. Было бы полезно превью без @font-face (или шрифты по URL с кешем).
+
+## library -> core: красный тест после моих шаблонов
+Все 5 шаблонов в templates_library/ теперь класс A (lint 98-100). Из-за этого падает `core.test_services.LintTest.test_autofix_library_sale_red` (строка 550): `assertGreater(r["score"], lint_template(t)["score"])`, а у чистого sale-red оценка 100 до и после. Чужой файл не правил. Предлагаю заменить на assertGreaterEqual или проверять «плохой» inline-шаблон (как SALE_RED в smart/views.py). До правки CI на main будет красным после слияния agent/library.
