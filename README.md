@@ -44,10 +44,10 @@ flowchart LR
 Одна команда, нужен только Docker:
 
 ```
-docker compose up --build
+docker compose up --build -d
 ```
 
-Сервис на http://localhost:8000, Swagger на `/api/docs/`, редактор `/editor/`, мобильная версия `/m/`.
+Поднимаются web (gunicorn), worker (Celery), postgres и redis. Миграции и `seed` выполняются при старте web. Сервис на http://localhost:8080 (порт меняется через `WEB_PORT`, например `WEB_PORT=9000 docker compose up -d`), Swagger на `/api/docs/`, редактор `/editor/`, мобильная версия `/m/`. Postgres и redis наружу не публикуются. Больше воркеров: `docker compose up -d --scale worker=3`.
 
 Локально без Docker (SQLite):
 
@@ -101,30 +101,33 @@ python manage.py runserver
 
 ## API
 
-Полное описание в Swagger (`/api/docs/`). Основное:
+Полное описание в Swagger (`/api/docs/`). Примеры для compose (порт 8080), для `runserver` замените на 8000:
 
 ```
 # товары и шаблоны
-curl localhost:8000/api/products/
-curl localhost:8000/api/products/lookup/?qr=https://activ.kz/shop/shorturl/pdf8dn/
-curl localhost:8000/api/templates/
-curl -F file=@templates_library/sale-red.json localhost:8000/api/templates/import/
+curl localhost:8080/api/products/
+curl localhost:8080/api/products/lookup/?qr=https://activ.kz/shop/shorturl/pdf8dn/
+curl localhost:8080/api/templates/
+curl -F file=@templates_library/sale-red.json localhost:8080/api/templates/import/
 
 # превью одного ценника (HTML)
-curl "localhost:8000/api/templates/full-installment/preview/?product=apple-airpods-5-white"
+curl "localhost:8080/api/templates/full-installment/preview/?product=apple-airpods-5-white"
+
+# превью черновика из редактора, без сохранения и без роста version
+curl -X POST localhost:8080/api/templates/preview/ -H "Content-Type: application/json"   -d '{"template": {"width_mm": 25, "height_mm": 28, "elements": []}, "product": "apple-airpods-5-white"}'
 
 # PDF синхронно
-curl -X POST localhost:8000/api/print/ -H "Content-Type: application/json" -o tags.pdf -d '{
+curl -X POST localhost:8080/api/print/ -H "Content-Type: application/json" -o tags.pdf -d '{
   "template": "full-installment",
   "items": [{"product": "apple-airpods-5-white", "copies": 4}],
   "page": "A4", "margin_mm": 8, "gap_mm": 2, "cut_marks": true}'
 
 # асинхронно: большое задание
-curl -X POST localhost:8000/api/print-jobs/ -H "Content-Type: application/json" -d '{...то же тело...}'
-curl localhost:8000/api/print-jobs/<id>/
-curl -o big.pdf localhost:8000/api/print-jobs/<id>/download/
+curl -X POST localhost:8080/api/print-jobs/ -H "Content-Type: application/json" -d '{...то же тело...}'
+curl localhost:8080/api/print-jobs/<id>/
+curl -o big.pdf localhost:8080/api/print-jobs/<id>/download/
 
-curl localhost:8000/healthz
+curl localhost:8080/healthz
 ```
 
 Ошибки: `400 {"errors": [...]}` (шаблон не прошёл проверку, ценник не помещается на лист), `404`, `413` (ценников больше лимита).
@@ -134,7 +137,7 @@ curl localhost:8000/healthz
 Цель: 300 салонов и тысячи ценников в задании.
 
 - **Очередь.** Большие задания идут через `POST /api/print-jobs/`: ответ 202 сразу, Celery рендерит в фоне, клиент опрашивает статус. Малые (до 200 ценников) делаются синхронно.
-- **Воркеры.** Воркеры stateless, их число растёт горизонтально. Каждый держит один запущенный Chromium и переиспользует его.
+- **Воркеры.** Воркеры stateless, их число растёт горизонтально (`--scale worker=N`). Каждый держит один запущенный Chromium и переиспользует его. Пул Celery `threads`, не prefork: браузер живёт в отдельном потоке, а поток не переживает fork. `acks_late`: если воркер упал посреди рендера, задание вернётся в очередь.
 - **Один вызов Chromium на задание.** Весь документ собирается в один HTML, а не по ценнику.
 - **Stateless API.** Несколько реплик gunicorn за nginx, PDF лежат в общем хранилище (volume или S3/MinIO), а не в памяти процесса.
 - **Кэш.** QR SVG и HTML ценника кэшируются по ключу `hash(версия шаблона, товар)`: повторная печать почти мгновенная.
@@ -156,6 +159,21 @@ curl localhost:8000/healthz
 Сборка HTML занимает около 0.1 с, всё остальное время уходит на Chromium. Для больших заданий сервис режет документ на части и рендерит их параллельно: **1000 ценников за 3.1 с**.
 
 Нагрузка на очередь (`python e2e/load.py`, 10 заданий по 50 ценников, 5 параллельно, dev-сервер Django, не gunicorn): **500 ценников, 70 страниц за 10.6 с** (47 ценников/с), p50 4.7 с, p95 5.8 с, ошибок 0. Результат лежит в `e2e/load_result.json`.
+
+Очередь в Docker Compose (gunicorn, 3 процесса; Celery на Redis, у каждого воркера 2 потока; PostgreSQL 16). `python e2e/load.py --base http://localhost:8080 --jobs 20 --tags 50 --concurrency 5`, шаблон full-installment, 1000 ценников и 140 страниц за прогон, Chromium прогрет, ошибок 0. Docker Desktop на Windows, 12 vCPU и 6 ГБ памяти у VM:
+
+| Воркеров | Клиентов | Заданий | Время, с | Ценников/с | p50, с | p95, с |
+|---|---|---|---|---|---|---|
+| 1 | 5 | 20 x 50 | 17.3 | 57.9 | 3.9 | 5.2 |
+| 3 | 5 | 20 x 50 | 16.1 | 62.2 | 3.8 | 5.1 |
+| 1 | 15 | 30 x 50 | 38.0 | 39.5 | 16.4 | 20.4 |
+| 3 | 15 | 30 x 50 | 23.2 | 64.5 | 10.0 | 13.5 |
+
+Как читать:
+- **5 клиентов.** Три воркера почти не дают прироста. В работе не больше 5 заданий: одному воркеру (2 потока) хватает очереди, а при трёх воркерах 5 параллельных Chromium мешают друг другу, и рендер задания растёт с 1.7 до 3.4 с.
+- **15 клиентов.** Здесь воркеры решают: с тремя пропускная способность в 1.6 раза выше, p50 падает с 16 до 10 с. Один воркер при 15 клиентах обрабатывает меньше, чем при 5: задания стоят в очереди к двум потокам.
+
+Потолок одной машины задаёт CPU под Chromium, поэтому дальше масштабируемся воркерами на других машинах.
 
 Проверка на живом API (одно задание из 200 ценников через `/api/print-jobs/`, SQLite, без Redis): promo-bundle готов за 3.1 с (23 страницы), full-installment за 4.3 с (25 страниц), `download` отдаёт валидный PDF.
 
@@ -201,7 +219,7 @@ python manage.py test
 - [x] Любое число товаров и копий, перенос на следующие листы
 - [x] Товары из JSON и БД (`samples/products.json`)
 - [x] Образцы данных и шаблонов
-- [ ] Docker Compose: конфиг валиден (`docker compose config`), seed проверен на чистой БД (15 товаров, 5 шаблонов), сборка образа и запуск web + worker + postgres + redis ещё не прогнаны
+- [x] Docker Compose: web + worker + postgres + redis, `e2e/smoke.py http://localhost:8080` 6/6, нагрузка через настоящий Celery (таблица выше)
 - [x] Тесты
 - [x] Бонус: превью без PDF, редактор шаблонов
 
