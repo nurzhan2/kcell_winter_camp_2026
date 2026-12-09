@@ -88,7 +88,8 @@
 
   const rows = (d) => (Array.isArray(d) ? d : d.results || []);
   ED.api('GET', '/api/products/').then((d) => {
-    ED.products = rows(d);
+    // реальный API кладёт поля товара в data, мок отдаёт их плоско
+    ED.products = rows(d).map((p) => ({...(p.data || {}), ...p}));
     ED.products.forEach((p) => sel.add(new Option(p.name, p.id)));
     ED.product = ED.products.find((p) => p.id === ED.DEFAULT_PRODUCT) || ED.products[0];
     sel.value = ED.product ? ED.product.id : '';

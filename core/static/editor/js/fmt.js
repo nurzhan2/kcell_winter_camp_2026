@@ -10,11 +10,13 @@ const filters = {
   upper: (v) => String(v).toUpperCase(),
 };
 
+// как PLACEHOLDER в services/formatting.py: {path|f1|f2}
 ED.fmt = function (tpl, product) {
-  return tpl.replace(/\{([^}|]+)(?:\|(\w+))?\}/g, (_, path, f) => {
-    const v = ED.resolve(product || {}, path.trim());
+  return tpl.replace(/\{([^{}|]+)((?:\|\w+)*)\}/g, (_, path, fs) => {
+    let v = ED.resolve(product || {}, path.trim());
     if (v == null) return '';
-    return f && filters[f] ? filters[f](v) : v;
+    fs.split('|').filter(Boolean).forEach((f) => { if (filters[f]) v = filters[f](v); });
+    return v;
   });
 };
 
