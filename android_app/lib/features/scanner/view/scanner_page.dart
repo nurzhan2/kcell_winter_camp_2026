@@ -71,6 +71,7 @@ class _ScannerViewState extends State<ScannerView> {
     switch (s.status) {
       case ScanStatus.found:
         final p = s.product!;
+        if (p.stale != null) HapticFeedback.heavyImpact();
         final act = await showModalBottomSheet<SheetAction>(
           context: context,
           isScrollControlled: true,

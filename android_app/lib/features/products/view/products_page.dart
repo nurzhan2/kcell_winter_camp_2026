@@ -71,29 +71,60 @@ class _ProductsViewState extends State<ProductsView> {
       appBar: AppBar(
         title: const Text('Товары'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(64),
+          preferredSize: const Size.fromHeight(112),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: TextField(
-              controller: _q,
-              onChanged: _search,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Название или модель',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                suffixIcon: _q.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Очистить',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () {
-                          _q.clear();
-                          _search('');
-                          setState(() {});
-                        },
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _q,
+                  onChanged: _search,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: 'Название или модель',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    isDense: true,
+                    suffixIcon: _q.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Очистить',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _q.clear();
+                              _search('');
+                              setState(() {});
+                            },
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 40,
+                  child: Row(
+                    children: [
+                      FilterChip(
+                        label: const Text('Только устаревшие'),
+                        avatar: s.staleOnly
+                            ? null
+                            : const Icon(Icons.history_rounded, size: 18),
+                        selected: s.staleOnly,
+                        onSelected: (_) =>
+                            context.read<ProductsCubit>().toggleStale(),
                       ),
-              ),
+                      const Spacer(),
+                      if (s.staleOnly && s.items.isNotEmpty)
+                        TextButton(
+                          onPressed: () {
+                            for (final p in s.items) {
+                              if (!sel.has(p.id)) sel.add(p);
+                            }
+                          },
+                          child: Text('Выбрать все ${s.items.length}'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -113,6 +144,15 @@ class _ProductsViewState extends State<ProductsView> {
                 s.error!.message,
                 offline: s.error!.offline,
                 onRetry: () => context.read<ProductsCubit>().load(),
+              ),
+            ],
+          ),
+          Load.ready when s.items.isEmpty && s.staleOnly => ListView(
+            children: const [
+              MessageView(
+                icon: Icons.check_circle_outline_rounded,
+                title: 'Все ценники актуальны',
+                text: 'Перепечатывать нечего',
               ),
             ],
           ),
@@ -180,7 +220,10 @@ class ProductRow extends StatelessWidget {
                       style: t.textTheme.bodyLarge,
                     ),
                     const SizedBox(height: 4),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           f.price(product.price, product.currency),
@@ -189,13 +232,17 @@ class ProductRow extends StatelessWidget {
                             fontFeatures: tabular,
                           ),
                         ),
-                        if (product.hasInstallment) ...[
-                          const SizedBox(width: 8),
+                        if (product.hasInstallment)
                           InstallmentChip(
                             monthly: product.monthly,
                             months: product.months,
                           ),
-                        ],
+                        if (product.stale != null)
+                          const StatusBadge(
+                            'Устарел',
+                            color: Brand.crimson,
+                            onColor: Colors.white,
+                          ),
                       ],
                     ),
                   ],

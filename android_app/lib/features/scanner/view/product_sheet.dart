@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
@@ -39,6 +40,10 @@ class ProductSheet extends StatelessWidget {
               const SizedBox(height: 4),
               Text(p.id, style: muted),
               const SizedBox(height: 16),
+              if (p.stale case final st?) ...[
+                StalePlate(stale: st, currency: p.currency),
+                const SizedBox(height: 16),
+              ],
               if (p.hasInstallment) ...[
                 InstallmentChip(
                   monthly: p.monthly,
@@ -86,14 +91,29 @@ class ProductSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () =>
-                          Navigator.pop(context, SheetAction.print),
-                      icon: const Icon(Icons.print_rounded),
-                      label: Text(
-                        inBatch > 0 ? 'В печать · ${inBatch + 1}' : 'В печать',
-                      ),
-                    ),
+                    child: p.stale != null
+                        ? FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Brand.crimson,
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () {
+                              HapticFeedback.heavyImpact();
+                              Navigator.pop(context, SheetAction.print);
+                            },
+                            icon: const Icon(Icons.autorenew_rounded),
+                            label: const Text('Перепечатать'),
+                          )
+                        : FilledButton.icon(
+                            onPressed: () =>
+                                Navigator.pop(context, SheetAction.print),
+                            icon: const Icon(Icons.print_rounded),
+                            label: Text(
+                              inBatch > 0
+                                  ? 'В печать · ${inBatch + 1}'
+                                  : 'В печать',
+                            ),
+                          ),
                   ),
                 ],
               ),
@@ -141,6 +161,59 @@ class _Price extends StatelessWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+/// Красная плашка: на полке висит ценник со старой ценой.
+class StalePlate extends StatelessWidget {
+  const StalePlate({super.key, required this.stale, this.currency = 'KZT'});
+
+  final Stale stale;
+  final String currency;
+
+  @override
+  Widget build(BuildContext context) {
+    const white = TextStyle(color: Colors.white, fontFeatures: tabular);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Brand.crimson,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.error_rounded, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Цена изменилась',
+                    style: white.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'было ${f.price(stale.old, currency)}, стало ${f.price(stale.now, currency)}',
+                    style: white.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

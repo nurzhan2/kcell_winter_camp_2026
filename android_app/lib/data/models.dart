@@ -2,6 +2,20 @@ import 'package:equatable/equatable.dart';
 
 num _n(Object? v) => v is num ? v : num.tryParse('$v') ?? 0;
 
+/// Цена на напечатанном ценнике (old) разошлась с текущей (new).
+class Stale extends Equatable {
+  const Stale(this.old, this.now);
+
+  static Stale? fromJson(Object? j) =>
+      j is Map ? Stale(_n(j['old']), _n(j['new'])) : null;
+
+  final num old;
+  final num now;
+
+  @override
+  List<Object?> get props => [old, now];
+}
+
 class Product extends Equatable {
   const Product({
     required this.id,
@@ -14,6 +28,7 @@ class Product extends Equatable {
     this.minutes = 0,
     this.gb = 0,
     this.qr = '',
+    this.stale,
   });
 
   // API отдаёт {id, name, ..., data: {...}}; samples/products.json плоский
@@ -32,6 +47,7 @@ class Product extends Equatable {
       minutes: _n(tariff['minutes_to_other_networks']).toInt(),
       gb: _n(tariff['internet_gb']).toInt(),
       qr: '${j['qr_data'] ?? d['qr_data'] ?? ''}',
+      stale: Stale.fromJson(j['stale'] ?? d['stale']),
     );
   }
 
@@ -45,11 +61,34 @@ class Product extends Equatable {
   final int minutes;
   final int gb;
   final String qr;
+  final Stale? stale;
+
+  Product withStale(Stale? s) => Product(
+    id: id,
+    name: name,
+    currency: currency,
+    price: price,
+    priceBase: priceBase,
+    monthly: monthly,
+    months: months,
+    minutes: minutes,
+    gb: gb,
+    qr: qr,
+    stale: s,
+  );
 
   bool get hasInstallment => months > 0 && monthly > 0;
 
   @override
-  List<Object?> get props => [id, name, price, priceBase, monthly, months];
+  List<Object?> get props => [
+    id,
+    name,
+    price,
+    priceBase,
+    monthly,
+    months,
+    stale,
+  ];
 }
 
 class TagTemplate extends Equatable {

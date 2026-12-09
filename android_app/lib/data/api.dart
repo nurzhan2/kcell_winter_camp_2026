@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'models.dart';
+import 'stale_mock.dart';
 
 class ApiError implements Exception {
   ApiError(this.message, {this.offline = false, this.code});
@@ -77,8 +78,32 @@ class Api {
       '/api/products/',
       queryParameters: {'limit': 200, if (search.isNotEmpty) 'search': search},
     );
-    return [for (final j in _results(r.data)) Product.fromJson(j)];
+    return [
+      for (final j in _results(r.data)) StaleMock.apply(Product.fromJson(j), j),
+    ];
   });
+
+  /// Устаревшие ценники; пока эндпоинта нет (404), берём мок по тому же контракту.
+  Future<List<Product>> staleProducts({String search = ''}) async {
+    try {
+      return await _call(() async {
+        final r = await _dio.get(
+          '/api/products/stale/',
+          queryParameters: {
+            'limit': 200,
+            if (search.isNotEmpty) 'search': search,
+          },
+        );
+        return [for (final j in _results(r.data)) Product.fromJson(j)];
+      });
+    } on ApiError catch (e) {
+      if (e.code != 404) rethrow;
+      return [
+        for (final p in await products(search: search))
+          if (p.stale != null) p,
+      ];
+    }
+  }
 
   /// null, если такого QR нет в базе
   Future<Product?> lookup(String qr) async {
@@ -88,7 +113,7 @@ class Api {
           '/api/products/lookup/',
           queryParameters: {'qr': qr},
         );
-        return Product.fromJson(r.data);
+        return StaleMock.apply(Product.fromJson(r.data), r.data as Map);
       });
     } on ApiError catch (e) {
       if (e.code == 404) return null;
