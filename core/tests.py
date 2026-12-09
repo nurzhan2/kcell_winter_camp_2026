@@ -511,6 +511,13 @@ class StaleTests(ServiceMocks):
         r = self.client.post("/api/products/stale/reprint/", {"template": "test-tag"}, format="json")
         self.assertEqual(r.json(), {"errors": ["устаревших ценников нет"]})
 
+    def test_landing_stats(self):
+        self.print_sync(copies=4)
+        self.set_price(price_with_tariff=1)
+        r = self.client.get("/api/landing-stats/").json()
+        self.assertEqual((r["a"], r["b"], r["stale"]), (4, 1, 1))
+        self.assertEqual((r["c"], r["d"]), (Template.objects.count(), Product.objects.count()))
+
     def test_reprint_errors(self):
         self.print_sync()
         self.set_price(price_with_tariff=1)

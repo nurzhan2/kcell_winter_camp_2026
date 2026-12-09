@@ -23,6 +23,7 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/print/", views.print_pdf, name="print"),
+    path("api/landing-stats/", views.landing_stats, name="landing-stats"),
     path("api/print/preview/", views.print_preview, name="print-preview"),
     path("api/", include(router.urls)),
     path("login/", auth_views.LoginView.as_view(template_name="core/login.html", redirect_authenticated_user=True),

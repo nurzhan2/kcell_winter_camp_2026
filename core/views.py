@@ -5,6 +5,7 @@ import time
 from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.db import connection, transaction
+from django.db.models import Sum
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -366,6 +367,16 @@ class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins
         if not job.file:
             return Response({"errors": ["синхронная печать: PDF не сохранялся"]}, status.HTTP_404_NOT_FOUND)
         return FileResponse(job.file.open("rb"), content_type="application/pdf", filename=f"{job.id}.pdf")
+
+
+@extend_schema(summary="Цифры для лендинга",
+               description="a: напечатано ценников, b: страниц, c: шаблонов, d: товаров, stale: устаревших товаров.",
+               responses={200: inline_serializer("LandingStats", {k: serializers.IntegerField() for k in "abcd"})})
+@api_view(["GET"])
+def landing_stats(request):
+    done = PrintJob.objects.filter(status=PrintJob.Status.DONE).aggregate(tags=Sum("tags"), pages=Sum("pages"))
+    return Response({"a": done["tags"] or 0, "b": done["pages"] or 0, "c": Template.objects.count(),
+                     "d": Product.objects.count(), "stale": len(pricing.stale())})
 
 
 def healthz(request):
