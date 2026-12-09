@@ -33,10 +33,36 @@ ED.api = async function (method, url, body, opts = {}) {
   return r.status === 204 ? null : r.json();
 };
 
+// Эндпоинты раунда 2 (lint, ai, версии) могут быть ещё не в API: при 404/405 уходим в мок по контракту.
+// ED.mocked[feat] показывает, что ответ пришёл от мока.
+ED.mocked = {};
+ED.absent = {}; // фичи, которых нет в реальном API: повторно не стучимся
+ED.soft = async function (feat, method, urls, body, opts = {}) {
+  const list = [].concat(urls);
+  if (!ED.USE_MOCK && !ED.absent[feat]) {
+    for (const u of list) {
+      try {
+        const r = await ED.api(method, u, body, opts);
+        ED.mocked[feat] = false;
+        return r;
+      } catch (e) {
+        if (e.status !== 404 && e.status !== 405) throw e;
+      }
+    }
+    ED.absent[feat] = true;
+  }
+  // realOnly: мок не связан с реальными данными, лучше честно сказать, что сервиса нет
+  if (opts.realOnly && !ED.USE_MOCK) throw {status: 404, unavailable: true};
+  ED.mocked[feat] = true;
+  return MOCK.request(method, list[0], body);
+};
+
 ED.status = function (text, kind) {
   const s = document.getElementById('status');
   s.textContent = text || '';
   s.className = 'status ' + (kind || '');
 };
+
+ED.plural = (n, f) => f[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
 
 ED.clone = (x) => JSON.parse(JSON.stringify(x));

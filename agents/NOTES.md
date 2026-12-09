@@ -71,3 +71,12 @@
 - core/test_services.py:380 B905 `zip()` без `strict=`
 - core/services/render.py:57 UP031 percent-формат вместо format/f-строки
 - core/services/render.py:277 B905 `zip()` без `strict=`
+
+## editor, раунд 2: допущения по ещё не смерженным эндпоинтам
+Редактор ходит в реальный API; если эндпоинта нет (404/405), для lint/autofix/ai/generate уходит в мок (`mock-r2.js`, в UI бейдж "мок"). История версий без `?debug=1` честно пишет "недоступна", потому что мок не связан с реальными данными.
+- `GET /api/ai/status/` (пробуется и без слэша) -> `{"enabled": bool}`; кнопка ИИ скрыта при false.
+- `POST /api/templates/lint/` `{template, product?}` -> `{score, grade, issues[{level, code, element_id, message, fix?}]}`. Автоисправление одной проблемы применяется на клиенте для `fix.op == "set"`.
+- `POST /api/templates/autofix/` `{template, issues?}` -> `{template, lint}`.
+- `POST /api/templates/generate/` JSON `{prompt}` или multipart `prompt` + `image` -> `{template, lint, iterations, log[]}`; 503 с `detail` если нет ключа.
+- Версии: `GET /api/templates/{slug}/versions/` -> список `[{version, created_at, ...}]`; `GET .../versions/{n}/diff/?to=m` -> `{added[], removed[], changed[{id, fields:{поле:{from,to}}}], template?:{поле:{from,to}}}` (также понимает пары `[old, new]`); `POST .../versions/{n}/restore/`, после него редактор перечитывает шаблон через GET.
+- Реальный `/api/products/` кладёт поля в `data`; редактор разворачивает `data` на верхний уровень для холста.

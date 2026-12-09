@@ -10,6 +10,8 @@
 <header class="top">
   <a class="brand" href="/">Kcell <span>Ценники</span></a>
   <span class="grow"></span>
+  <button class="btn tool ai" id="btn-ai" data-tip="Сгенерировать шаблон по описанию или фото" hidden><span class="ms">auto_awesome</span><span class="tl">Сгенерировать ИИ</span></button>
+  <button class="btn tool" id="btn-history" data-tip="История версий шаблона"><span class="ms">history</span><span class="tl">История</span></button>
   <button class="btn tool" id="btn-print" data-tip="Печать на лист (Ctrl+P)"><span class="ms">print</span><span class="tl">Печать</span></button>
   <button class="btn primary tool" id="btn-save" data-tip="Сохранить (Ctrl+S)"><span class="ms">save</span><span class="tl">Сохранить</span></button>
   <label class="chk" id="mock-wrap" hidden><input type="checkbox" id="mock-toggle"> Мок-данные</label>
@@ -41,8 +43,40 @@
     </div>
   </section>
 
-  <aside class="col props" id="props"></aside>
+  <aside class="col right">
+    <section class="quality" id="quality"></section>
+    <div class="props" id="props"></div>
+  </aside>
 </main>
+
+<div class="modal" id="ai-modal" hidden>
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="ai-title">
+    <header class="dlg-head"><h2 id="ai-title">Сгенерировать шаблон ИИ</h2><span class="mock-tag" id="ai-mock" hidden>мок</span><button class="mini" id="ai-close" aria-label="Закрыть">✕</button></header>
+    <div class="dlg-body col1">
+      <label class="field"><span>Опишите ценник</span>
+        <textarea id="ai-prompt" rows="4" placeholder="Например: компактный ценник 70×50 мм, крупная цена, рассрочка плашкой, QR справа, надписи на казахском и русском"></textarea></label>
+      <div class="field"><span>Или загрузите фото готового ценника</span>
+        <div class="row"><button class="btn tool" id="ai-pick" type="button"><span class="ms">add_photo_alternate</span><span class="tl">Выбрать фото</span></button><span class="muted" id="ai-file">файл не выбран</span></div>
+        <input type="file" id="ai-img" accept="image/*" hidden></div>
+      <ol class="ai-log" id="ai-log" hidden></ol>
+      <p class="pm-err" id="ai-err" hidden></p>
+    </div>
+    <footer class="dlg-foot"><button class="btn" id="ai-cancel">Закрыть</button>
+      <button class="btn primary tool" id="ai-go"><span class="ms">auto_awesome</span><span class="tl">Сгенерировать</span></button></footer>
+  </div>
+</div>
+
+<div class="modal" id="hist-modal" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+    <header class="dlg-head"><h2 id="hist-title">История версий</h2><span class="mock-tag" id="hist-mock" hidden>мок</span><button class="mini" id="hist-close" aria-label="Закрыть">✕</button></header>
+    <div class="dlg-body hist">
+      <ul class="ver-list" id="ver-list"></ul>
+      <div class="diff" id="diff"></div>
+    </div>
+    <footer class="dlg-foot"><button class="btn" id="hist-cancel">Закрыть</button>
+      <button class="btn primary tool" id="hist-restore" disabled><span class="ms">restore</span><span class="tl">Восстановить эту версию</span></button></footer>
+  </div>
+</div>
 
 <div class="modal" id="print-modal" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pm-title">
@@ -77,6 +111,7 @@
 </div>
 
 <script src="{% static 'editor/mock.js' %}"></script>
+<script src="{% static 'editor/mock-r2.js' %}"></script>
 <script src="{% static 'editor/js/api.js' %}"></script>
 <script src="{% static 'editor/vendor/interact.min.js' %}"></script>
 <script src="{% static 'editor/js/fmt.js' %}"></script>
@@ -88,5 +123,8 @@
 <script src="{% static 'editor/js/save.js' %}"></script>
 <script src="{% static 'editor/js/print.js' %}"></script>
 <script src="{% static 'editor/js/thumbs.js' %}"></script>
+<script src="{% static 'editor/js/quality.js' %}"></script>
+<script src="{% static 'editor/js/ai.js' %}"></script>
+<script src="{% static 'editor/js/versions.js' %}"></script>
 <script src="{% static 'editor/js/list.js' %}"></script>
 </body></html>
