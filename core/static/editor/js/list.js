@@ -74,6 +74,7 @@
 
   const mock = document.getElementById('mock-toggle');
   mock.checked = ED.USE_MOCK;
+  document.getElementById('mock-wrap').hidden = !ED.DEBUG;
   mock.onchange = () => { localStorage.setItem('ed_mock', mock.checked ? '1' : '0'); location.reload(); };
 
   load().then(openDefault).catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));

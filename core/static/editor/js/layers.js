@@ -23,8 +23,18 @@
 
   function draw() {
     ul.innerHTML = '';
-    if (!ED.tpl) return;
+    if (!ED.tpl) {
+      ul.innerHTML = '<li class="empty-hint">Откройте шаблон, чтобы увидеть его слои.</li>';
+      return;
+    }
     const els = ED.tpl.elements;
+    if (!els.length) {
+      const li = document.createElement('li');
+      li.className = 'empty-hint';
+      li.textContent = 'Слоёв пока нет. Добавьте текст, фигуру или QR кнопками над холстом.';
+      ul.appendChild(li);
+      return;
+    }
     // сверху списка слой, лежащий выше всех
     for (let i = els.length - 1; i >= 0; i--) {
       const e = els[i];
