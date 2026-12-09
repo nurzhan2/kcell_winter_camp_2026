@@ -466,8 +466,9 @@ class StaleTests(ServiceMocks):
         r = self.client.get("/api/products/stale/").json()
         self.assertEqual(len(r), 1)
         s = r[0]
-        self.assertEqual((s["product"], s["copies"], s["changed"], s["template"]),
-                         (self.AIRPODS, 6, ["price_with_tariff"], "test-tag"))
+        # висит последний тираж (2), а не сумма всех печатей по этой цене (6)
+        self.assertEqual((s["product"], s["copies"], s["printed_total"], s["changed"], s["template"]),
+                         (self.AIRPODS, 2, 6, ["price_with_tariff"], "test-tag"))
         self.assertEqual((s["old"]["price_with_tariff"], s["new"]["price_with_tariff"]), (96012, 89990))
         self.assertIn("printed_at", s)
 
@@ -477,7 +478,7 @@ class StaleTests(ServiceMocks):
         self.print_sync(copies=2)                     # перепечатали по B
         self.set_price(installment={"monthly_payment": 7000, "months": 12})
         s = self.client.get("/api/products/stale/").json()[0]
-        self.assertEqual((s["copies"], s["changed"]), (2, ["installment"]))
+        self.assertEqual((s["copies"], s["printed_total"], s["changed"]), (2, 2, ["installment"]))
         self.assertEqual(s["old"]["price_with_tariff"], 90000)
 
     def test_lookup_shows_stale(self):

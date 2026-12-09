@@ -9,10 +9,11 @@ def prices(data):
 
 
 def last_prints(ids=None):
-    """{product_id: {old, copies, printed_at, job, template}} по последней печати каждого товара.
+    """{product_id: {old, copies, printed_total, printed_at, job, template}} по последней печати товара.
 
-    copies: сколько ценников с этой (последней) ценой напечатано подряд в последних заданиях,
-    то есть сколько их сейчас висит в салонах.
+    copies: сколько напечатано в последнем задании, столько ценников и висит (новая печать
+    по той же цене заменяет старые, а не добавляется к ним).
+    printed_total: сколько всего ценников напечатано по этой цене подряд, для справки.
     """
     out, closed = {}, set()
     jobs = (PrintJob.objects.filter(status=PrintJob.Status.DONE).select_related("template")
@@ -25,10 +26,13 @@ def last_prints(ids=None):
                 continue
             seen = out.get(pid)
             if seen is None:
-                out[pid] = {"old": prices(data), "copies": copies, "printed_at": job.created_at,
+                out[pid] = {"old": prices(data), "copies": copies, "printed_total": copies, "printed_at": job.created_at,
                             "job": job.id, "template": job.template.slug if job.template else None}
+            elif seen["job"] == job.id:
+                seen["copies"] += copies  # товар дважды в одном задании
+                seen["printed_total"] += copies
             elif seen["old"] == prices(data):
-                seen["copies"] += copies
+                seen["printed_total"] += copies
             else:
                 closed.add(pid)  # раньше печатали с другой ценой: те ценники уже заменены
     return out
@@ -43,7 +47,8 @@ def stale(ids=None):
         changed = [k for k in PRICE_FIELDS if info["old"][k] != new[k]]
         if changed:
             result.append({"product": p.pk, "name": p.name, "old": info["old"], "new": new, "changed": changed,
-                           "copies": info["copies"], "printed_at": info["printed_at"], "job": info["job"],
+                           "copies": info["copies"], "printed_total": info["printed_total"],
+                           "printed_at": info["printed_at"], "job": info["job"],
                            "template": info["template"], "_data": p.data})
     result.sort(key=lambda r: r["printed_at"], reverse=True)
     return result
