@@ -45,7 +45,8 @@ PRINT_ERRORS = {400: ERRORS, 404: NOT_FOUND, 413: TOO_LARGE}
 
 def flatten(detail, prefix=""):
     if isinstance(detail, dict):
-        return [e for k, v in detail.items() for e in flatten(v, f"{prefix}{k}: " if k != "errors" else prefix)]
+        return [e for k, v in detail.items()
+                for e in flatten(v, prefix if k in ("errors", "non_field_errors") else f"{prefix}{k}: ")]
     if isinstance(detail, list):
         return [e for v in detail for e in flatten(v, prefix)]
     return [f"{prefix}{detail}"]

@@ -175,7 +175,7 @@ class TemplateTests(ServiceMocks):
         self.assertEqual(r.json(), {"errors": ["elements[0] (qr): выходит за границы ценника",
                                                "elements[1]: нет поля x", "шаблон: нет поля width_mm"]})
         self.assertEqual(self.client.post("/api/templates/preview/", {}, format="json").json(),
-                         {"errors": ["template: This field is required."]})
+                         {"errors": ["template: Обязательное поле."]})
         self.m["validate_template"].return_value = []
         r = self.client.post("/api/templates/preview/", {"template": TPL, "product": "nope"}, format="json")
         self.assertEqual(r.status_code, 404)
@@ -236,6 +236,8 @@ class PrintTests(ServiceMocks):
         r = self.client.post("/api/print/", self.body(copies=0), format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("items: 0: copies:", r.json()["errors"][0])
+        r = self.client.post("/api/print/", {**self.body(), "items": []}, format="json")
+        self.assertEqual(r.json(), {"errors": ["items: Этот список не может быть пустым."]})
         self.m["compute_layout"].side_effect = ValueError("ценник больше листа")
         r = self.client.post("/api/print/", self.body(), format="json")
         self.assertEqual(r.json(), {"errors": ["ценник больше листа"]})
