@@ -83,3 +83,11 @@ button,input,select{font:inherit;color:inherit}
 .mini{background:none;border:1px solid var(--line);border-radius:4px;width:22px;height:22px;padding:0;cursor:pointer;font-size:10px}
 .mini:hover:not(:disabled){border-color:var(--accent)}
 .mini:disabled{opacity:.3;cursor:default}
+
+.ms{font-family:'Material Symbols Outlined';font-weight:400;font-style:normal;font-size:20px;line-height:1;width:20px;height:20px;overflow:hidden;display:inline-block;white-space:nowrap;letter-spacing:normal;text-transform:none;-webkit-font-feature-settings:'liga';font-feature-settings:'liga';-webkit-font-smoothing:antialiased}
+.tool{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;position:relative}
+.tool .ms{color:var(--accent2)}
+.tool.danger:hover .ms{color:var(--err)}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;z-index:100;pointer-events:none;
+  background:#000;border:1px solid var(--line);color:var(--text);font-size:12px;padding:4px 8px;border-radius:6px}
