@@ -9,6 +9,8 @@
 <header class="top">
   <a class="brand" href="/">Kcell <span>Ценники</span></a>
   <span class="grow"></span>
+  <label class="copies">Копий <input type="number" id="copies" min="1" max="200" value="4"></label>
+  <button class="btn" id="btn-print">Печать</button>
   <button class="btn primary" id="btn-save">Сохранить</button>
   <label class="chk"><input type="checkbox" id="mock-toggle"> Мок-данные</label>
   <span class="status" id="status"></span>
@@ -48,5 +50,6 @@
 <script src="{% static 'editor/js/props.js' %}"></script>
 <script src="{% static 'editor/js/preview.js' %}"></script>
 <script src="{% static 'editor/js/save.js' %}"></script>
+<script src="{% static 'editor/js/print.js' %}"></script>
 <script src="{% static 'editor/js/list.js' %}"></script>
 </body></html>
