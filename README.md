@@ -1,16 +1,48 @@
+# Конструктор ценников Kcell
+
+**Ценники для сети салонов: шаблон без кода → проверка качества → PDF на A4, с телефона и из 1С, с ИИ внутри.**
+Kcell Winter Camp 2026, Python backend.
+
 [![CI](https://github.com/nurzhan2/kcell_winter_camp_2026/actions/workflows/ci.yml/badge.svg)](https://github.com/nurzhan2/kcell_winter_camp_2026/actions/workflows/ci.yml)
-
-# Конструктор ценников
-
-Kcell Winter Camp 2026, Python backend. Ценники по настраиваемым шаблонам, выход: PDF на A4.
+![tests](https://img.shields.io/badge/tests-173%20passed-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django%20%2B%20DRF-092E20?logo=django&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Celery](https://img.shields.io/badge/Celery%20%2B%20Redis-37814A?logo=celery&logoColor=white)
+![Flutter](https://img.shields.io/badge/Android-Flutter-02569B?logo=flutter&logoColor=white)
+![Claude](https://img.shields.io/badge/AI-Claude-D97757)
+![Railway](https://img.shields.io/badge/deploy-Railway-0B0D0E?logo=railway&logoColor=white)
 
 https://github.com/user-attachments/assets/8c7493c5-6937-4d59-b163-7658ebeb78e7
 
-**Демо:** https://web-production-a909e215.up.railway.app · вход `demo` / `GGGolovkin`
+## Попробовать за минуту
 
-**Скачать Android APK и ролик:** [релиз v1.0](https://github.com/nurzhan2/kcell_winter_camp_2026/releases/tag/v1.0)
+| | Ссылка |
+|---|---|
+| Веб-демо (редактор, печать, ИИ) | https://web-production-a909e215.up.railway.app/editor/ |
+| Вход для жюри | логин `demo`, пароль `GGGolovkin` |
+| Android-приложение (APK) | [скачать из релиза v1.0](https://github.com/nurzhan2/kcell_winter_camp_2026/releases/tag/v1.0) |
+| API (Swagger) | https://web-production-a909e215.up.railway.app/api/docs/ |
+| Устаревшие ценники и статистика | https://web-production-a909e215.up.railway.app/stats/ |
+| Пошаговый сценарий проверки | [раздел «Для жюри»](#для-жюри-как-проверить-за-3-минуты) |
 
-## Главное
+## Не просто сайт, а готовая система для магазинов
+
+| Что есть | |
+|---|---|
+| Веб-конструктор шаблонов с drag-and-drop и превью | ✅ |
+| Android-приложение для сотрудников салона: сканер QR, каталог, печать с телефона | ✅ |
+| Интеграция с 1С: выгрузка цен JSON/CSV, поиск устаревших ценников в зале | ✅ |
+| Встроенный ИИ: ценник по описанию или фото с самопроверкой | ✅ |
+| Контроль качества печати A–F с автоисправлением | ✅ |
+| Очередь Celery + Redis, параллельный рендер, горизонтальное масштабирование | ✅ |
+| Вход, права, CRUD шаблонов, история версий с откатом | ✅ |
+| Живой деплой (web, worker, PostgreSQL, Redis) и Docker Compose | ✅ |
+| 173 автотеста и CI на каждый коммит | ✅ |
+
+**В цифрах:** 1000 ценников в PDF за 3,1 с · 3 воркера дают ×1,6 пропускной способности · ИИ собирает и проверяет шаблон за ~15–20 с · устаревшие ценники всей сети перепечатываются одним заданием.
+
+## Подробнее о главном
 
 **1. Веб-конструктор шаблонов.** Ценник собирается мышью в миллиметрах, без кода: текст, цена, характеристики, QR. Превью без скачивания, PDF на A4 с любым числом товаров и копий, история версий с откатом.
 
