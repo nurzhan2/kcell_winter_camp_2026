@@ -5,10 +5,50 @@
   "width_mm": 25,
   "height_mm": 28,
   "background": "#ffffff",
-  "border": {"color": "#b5b5b5", "style": "dashed", "radius_mm": 1},
+  "border": {
+    "color": "#b5b5b5",
+    "style": "dashed",
+    "radius_mm": 1
+  },
   "elements": [
-    {"id": "title", "type": "text", "x": 1, "y": 1, "w": 23, "h": 7, "bind": "name",
-     "font_size": 4.5, "weight": 400, "align": "center", "valign": "middle", "color": "#111111", "fit": "shrink"},
-    {"id": "qr", "type": "qr", "x": 4.5, "y": 9, "w": 16, "h": 16, "bind": "qr_data", "color": "#5b2a86"}
+    {
+      "id": "title",
+      "type": "text",
+      "x": 1.5,
+      "y": 1.5,
+      "w": 22,
+      "h": 5.5,
+      "bind": "name",
+      "font_size": 4.5,
+      "weight": 400,
+      "align": "center",
+      "valign": "middle",
+      "color": "#111111",
+      "fit": "shrink"
+    },
+    {
+      "id": "qr",
+      "type": "qr",
+      "x": 5,
+      "y": 8,
+      "w": 15,
+      "h": 15,
+      "bind": "qr_data",
+      "color": "#5b2a86"
+    },
+    {
+      "id": "scan",
+      "type": "text",
+      "x": 1.5,
+      "y": 24.2,
+      "w": 22,
+      "h": 2.3,
+      "template": "Сканерлеңіз",
+      "font_size": 4.5,
+      "weight": 600,
+      "color": "#5b2a86",
+      "align": "center",
+      "valign": "middle"
+    }
   ]
 }
