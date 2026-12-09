@@ -39,8 +39,9 @@ class _TagPreviewState extends State<TagPreview> {
   @override
   void didUpdateWidget(TagPreview old) {
     super.didUpdateWidget(old);
-    if (old.product != widget.product || old.template != widget.template)
+    if (old.product != widget.product || old.template != widget.template) {
       _load();
+    }
   }
 
   Future<void> _load() async {

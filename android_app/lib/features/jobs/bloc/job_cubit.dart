@@ -83,8 +83,9 @@ class JobCubit extends Cubit<JobState> {
         if (isClosed) return;
         await store.saveJob(job);
         emit(state.copy(phase: Phase.waiting, job: job));
-        if (job.status == JobStatus.failed)
+        if (job.status == JobStatus.failed) {
           return emit(state.copy(phase: Phase.failed));
+        }
         if (job.status == JobStatus.done) return await _download();
         await Future.delayed(every);
       }

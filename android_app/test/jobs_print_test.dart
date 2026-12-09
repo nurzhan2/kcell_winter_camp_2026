@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kcell_pricetags/data/api.dart';
 import 'package:kcell_pricetags/data/format.dart';

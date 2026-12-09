@@ -54,7 +54,7 @@ class JobsCubit extends Cubit<JobsState> {
         );
       if (!isClosed) emit(JobsState(loading: false, jobs: all, names: names));
     } on ApiError catch (e) {
-      if (!isClosed)
+      if (!isClosed) {
         emit(
           JobsState(
             loading: false,
@@ -63,6 +63,7 @@ class JobsCubit extends Cubit<JobsState> {
             error: e,
           ),
         );
+      }
     }
   }
 }

@@ -80,8 +80,9 @@ class _JobsViewState extends State<JobsView> {
                 itemCount: s.jobs.length + (s.error != null ? 1 : 0),
                 separatorBuilder: (_, _) => const Divider(indent: 16),
                 itemBuilder: (_, i) {
-                  if (s.error != null && i == 0)
+                  if (s.error != null && i == 0) {
                     return _OfflineBanner(onRetry: cubit.load);
+                  }
                   final j = s.jobs[i - (s.error != null ? 1 : 0)];
                   return JobRow(
                     job: j,
