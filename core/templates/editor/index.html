@@ -1,3 +1,45 @@
 {% load static %}<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Редактор шаблонов</title></head><body><p>Редактор шаблонов: в работе</p></body></html>
+<title>Редактор шаблонов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'editor/editor.css' %}">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Kcell <span>Ценники</span></a>
+  <span class="grow"></span>
+  <label class="chk"><input type="checkbox" id="mock-toggle"> Мок-данные</label>
+  <span class="status" id="status"></span>
+</header>
+
+<main class="app">
+  <aside class="col list">
+    <div class="row">
+      <button class="btn primary" id="btn-new">Новый</button>
+      <button class="btn" id="btn-import">Импорт JSON</button>
+      <input type="file" id="file-import" accept=".json,application/json" hidden>
+    </div>
+    <ul id="tpl-list" class="tpl-list"></ul>
+  </aside>
+
+  <section class="col center">
+    <div class="toolbar" id="toolbar"></div>
+    <div class="stage" id="stage"><div class="empty">Выберите шаблон слева</div></div>
+    <div class="preview-box">
+      <div class="row">
+        <label>Товар <select id="product"></select></label>
+        <span class="grow"></span>
+        <span class="muted" id="preview-note"></span>
+      </div>
+      <iframe id="preview" title="Превью"></iframe>
+    </div>
+  </section>
+
+  <aside class="col props" id="props"></aside>
+</main>
+
+<script src="{% static 'editor/mock.js' %}"></script>
+<script src="{% static 'editor/js/api.js' %}"></script>
+<script src="{% static 'editor/js/list.js' %}"></script>
+</body></html>
