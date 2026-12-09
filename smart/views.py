@@ -93,7 +93,8 @@ def ai_status(request):
                   "текст на казахском и русском"})],
     responses={200: inline_serializer("GenerateResult", {
         "template": serializers.JSONField(), "lint": LINT, "iterations": serializers.IntegerField(),
-        "log": serializers.ListField(child=serializers.DictField())}),
+        "log": serializers.ListField(child=serializers.CharField()),
+        "steps": serializers.ListField(child=serializers.DictField())}),
         400: ERRORS, 422: ERRORS, 502: ERRORS, 503: ERRORS})
 @api_view(["POST"])
 @parser_classes([JSONParser, MultiPartParser, FormParser])

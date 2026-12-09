@@ -28,7 +28,7 @@ class Command(BaseCommand):
                 json.dumps(tpl, ensure_ascii=False, indent=2) + "\n", "utf-8")
             notes.append(f"\n{slug}" + (f" (с образцом samples/{SAMPLE})" if image else "")
                          + f": итераций {r['iterations']}, итог {r['lint']['grade']} {r['lint']['score']}")
-            for e in r["log"]:
+            for e in r["steps"]:
                 tokens = f", токены {e['tokens']['in']}/{e['tokens']['out']}" if "tokens" in e else ""
                 notes.append(f"- {e['iteration']}: {e['grade'] or '—'} {e['score'] or ''} "
                              f"ошибки валидации {len(e['errors'])}, замечания {', '.join(e['issues']) or 'нет'}{tokens}")

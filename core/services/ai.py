@@ -95,7 +95,8 @@ def _problems(errors, lint):
 
 
 def generate_template(prompt=None, image_bytes=None, client=None, max_iter=MAX_ITER):
-    """-> {"template", "lint", "iterations", "log"}. client подменяется в тестах."""
+    """-> {"template", "lint", "iterations", "log": [строки для показа], "steps": [по итерации]}.
+    client подменяется в тестах."""
     if not prompt and not image_bytes:
         raise ValueError("нужен prompt или фото")
     client = client or _client()
@@ -110,7 +111,7 @@ def generate_template(prompt=None, image_bytes=None, client=None, max_iter=MAX_I
     content.append({"type": "text", "text": ask})
     messages = [{"role": "user", "content": content}]
 
-    log, tpl, lint, errors = [], None, None, ["нет ответа"]
+    steps, log, tpl, lint, errors = [], [], None, None, ["нет ответа"]
     for it in range(1, max_iter + 1):
         resp = client.messages.create(model=MODEL, max_tokens=16000, system=system_prompt(), messages=messages)
         if resp.stop_reason == "refusal":
@@ -123,11 +124,18 @@ def generate_template(prompt=None, image_bytes=None, client=None, max_iter=MAX_I
             tpl, errors = None, [f"ответ не разобрать как JSON: {e}"]
         lint = lint_template(tpl) if tpl and not errors else None
         problems = _problems(errors, lint)
-        log.append({"iteration": it, "errors": errors, "score": lint and lint["score"],
-                    "grade": lint and lint["grade"], "issues": [i["code"] for i in lint["issues"]] if lint else [],
-                    "tokens": {"in": resp.usage.input_tokens, "out": resp.usage.output_tokens}})
+        steps.append({"iteration": it, "errors": errors, "score": lint and lint["score"],
+                      "grade": lint and lint["grade"], "issues": [i["code"] for i in lint["issues"]] if lint else [],
+                      "tokens": {"in": resp.usage.input_tokens, "out": resp.usage.output_tokens}})
+        log.append(f"Итерация {it}: модель прислала шаблон" if tpl else f"Итерация {it}: ответ не JSON")
+        if errors:
+            log.append(f"Самопроверка {it}: {len(errors)} ошиб. валидации ({errors[0]})")
+        elif lint:
+            codes = ", ".join(sorted({i["code"] for i in lint["issues"] if i["level"] != "info"})) or "замечаний нет"
+            log.append(f"Самопроверка {it}: {lint['grade']} {lint['score']}/100, {codes}")
         if not problems or it == max_iter:
             break
+        log.append(f"Отправляю модели {len(problems)} замеч. на исправление")
         messages += [
             {"role": "assistant", "content": text},
             {"role": "user", "content": "Автоматическая проверка нашла проблемы, исправь их и пришли весь шаблон "
@@ -139,8 +147,9 @@ def generate_template(prompt=None, image_bytes=None, client=None, max_iter=MAX_I
     # то, что модель не дочинила, но чинится механически (размер QR, контраст), доделываем сами
     fixed, after = autofix(tpl)
     if after["score"] > lint["score"]:
-        log.append({"iteration": "autofix", "errors": [], "score": after["score"], "grade": after["grade"],
-                    "issues": [i["code"] for i in after["issues"]]})
+        steps.append({"iteration": "autofix", "errors": [], "score": after["score"], "grade": after["grade"],
+                      "issues": [i["code"] for i in after["issues"]]})
+        log.append(f"Автоисправление: {lint['score']} -> {after['score']}/100")
         tpl, lint = fixed, after
-    return {"template": tpl, "lint": lint, "iterations": len([e for e in log if e["iteration"] != "autofix"]),
-            "log": log}
+    return {"template": tpl, "lint": lint, "iterations": len(steps) - (steps[-1]["iteration"] == "autofix"),
+            "log": log, "steps": steps}
