@@ -21,7 +21,8 @@ LINE = 1.15  # line-height
 MIN_FONT = 4
 
 COLOR = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgba?\([\d.,\s%]+\)")
-BORDER_STYLES = {"solid", "dashed", "dotted", "none"}
+DATA_IMAGE = re.compile(r"data:image/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$")
+BORDER_STYLES ={"solid", "dashed", "dotted", "none"}
 JUSTIFY = {"left": "flex-start", "center": "center", "right": "flex-end"}
 ALIGN = {"top": "flex-start", "middle": "center", "bottom": "flex-end"}
 
@@ -135,7 +136,8 @@ def _element(el, product):
 
     if kind == "image":
         src = str(el.get("src", ""))
-        url = src if src.startswith(("http://", "https://", "data:")) else _asset(src)
+        # внешние URL не пускаем: Chromium пошёл бы за ними во внутреннюю сеть
+        url = src if DATA_IMAGE.match(src) else _asset(src)
         img = f'<img src="{escape(url)}" alt="">' if url else ""
         return f'<div class="el img" style="{box}">{img}</div>'
 
