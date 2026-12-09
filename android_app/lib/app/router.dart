@@ -28,7 +28,10 @@ GoRouter buildRouter() => GoRouter(
         GoRoute(path: '/print', builder: (_, _) => const PrintPage()),
         GoRoute(
           path: '/job/:id',
-          builder: (_, s) => JobPage(id: s.pathParameters['id']!),
+          builder: (_, s) => JobPage(
+            id: s.pathParameters['id']!,
+            printNow: s.uri.queryParameters['print'] == '1',
+          ),
         ),
       ],
     );
