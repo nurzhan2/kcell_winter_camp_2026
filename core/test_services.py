@@ -183,6 +183,26 @@ class ValidationTest(SimpleTestCase):
         t["elements"][1]["id"] = "title"
         self.assertTrue(any("повторяется" in x for x in self.errs(t)))
 
+    def test_stroke_decoration_static(self):
+        t = tpl()
+        t["elements"][1].update(stroke="#8b2fc9", stroke_width=0.5)
+        t["elements"][4]["decoration"] = "line-through"
+        t["elements"].append({"id": "static", "type": "text", "x": 0, "y": 60, "w": 20, "h": 4,
+                              "template": "Trade-In"})
+        self.assertEqual(self.errs(t), [])
+
+    def test_bad_stroke_and_decoration(self):
+        t = tpl()
+        t["elements"][1].update(stroke="red;x:y", stroke_width=0)
+        t["elements"][4]["decoration"] = "blink"
+        t["elements"][3]["template"] = 42
+        e = self.errs(t)
+        self.assertEqual(len(e), 4)
+        self.assertTrue(any("stroke должен" in x for x in e))
+        self.assertTrue(any("stroke_width" in x for x in e))
+        self.assertTrue(any("decoration" in x for x in e))
+        self.assertTrue(any("template должен" in x for x in e))
+
     def test_too_big_for_a4(self):
         e = self.errs(tpl(width_mm=250, elements=[]))
         self.assertIn("не помещается", e[0])
@@ -236,6 +256,26 @@ class RenderTest(SimpleTestCase):
         self.assertNotIn('class="cut"', html)
         self.assertEqual(html.count('class="tag"'), 3)
         self.assertIn("Другой", html)
+
+    def test_rect_stroke(self):
+        t = tpl()
+        t["elements"][1].update(stroke="#8b2fc9", stroke_width="0.5mm")
+        self.assertIn("border:0.5mm solid #8b2fc9", render_tag_html(t, PRODUCT))
+        t["elements"][1].pop("stroke_width")
+        self.assertIn("border:0.3mm solid #8b2fc9", render_tag_html(t, PRODUCT))
+
+    def test_decoration(self):
+        t = tpl()
+        t["elements"][4]["decoration"] = "line-through"
+        html = render_tag_html(t, PRODUCT)
+        price = html.split('data-id="price"')[1].split(">")[0]
+        self.assertIn("text-decoration:line-through", price)
+        t["elements"][4]["decoration"] = "x;color:red"
+        self.assertNotIn("text-decoration", render_tag_html(t, PRODUCT))
+
+    def test_static_template(self):
+        t = tpl(elements=[{"id": "b", "type": "text", "x": 0, "y": 0, "w": 20, "h": 4, "template": "Trade-In"}])
+        self.assertIn("<span>Trade-In</span>", render_tag_html(t, PRODUCT))
 
     def test_image_sources(self):
         t = tpl(elements=[

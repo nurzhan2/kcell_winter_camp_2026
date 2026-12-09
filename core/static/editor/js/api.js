@@ -1,0 +1,37 @@
+// Общее состояние редактора и обёртка над API (реальный или мок)
+window.ED = {
+  USE_MOCK: localStorage.getItem('ed_mock') !== '0',
+  tpl: null,        // редактируемый черновик
+  isNew: false,
+  dirty: false,
+  sel: null,        // id выбранного элемента
+  errors: [],
+  products: [],
+  product: null,
+  hooks: {},        // события: ED.on('change', fn)
+  on(ev, fn) { (this.hooks[ev] = this.hooks[ev] || []).push(fn); },
+  emit(ev, ...a) { (this.hooks[ev] || []).forEach((f) => f(...a)); },
+};
+
+ED.api = async function (method, url, body, opts = {}) {
+  if (ED.USE_MOCK) return MOCK.request(method, url, body);
+  const init = {method, headers: {}};
+  if (body instanceof FormData) init.body = body;
+  else if (body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(body); }
+  const r = await fetch(url, init);
+  if (!r.ok) {
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* не json */ }
+    throw {status: r.status, data};
+  }
+  if (opts.blob) return r.blob();
+  return r.status === 204 ? null : r.json();
+};
+
+ED.status = function (text, kind) {
+  const s = document.getElementById('status');
+  s.textContent = text || '';
+  s.className = 'status ' + (kind || '');
+};
+
+ED.clone = (x) => JSON.parse(JSON.stringify(x));

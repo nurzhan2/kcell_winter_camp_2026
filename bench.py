@@ -16,6 +16,7 @@ ROOT = Path(__file__).parent
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     n = int(args[0]) if args else 1000
     slug = args[1] if len(args) > 1 else "full-installment"
