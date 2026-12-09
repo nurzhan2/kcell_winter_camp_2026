@@ -46,7 +46,7 @@ class AIError(Exception):
 
 
 def enabled():
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
+    return bool(os.getenv("PRICETAGS_AI_KEY"))
 
 
 def status():
@@ -59,9 +59,10 @@ def system_prompt():
 
 def _client():
     if not enabled():
-        raise AIUnavailable("ИИ-генерация выключена: не задан ANTHROPIC_API_KEY")
+        raise AIUnavailable("ИИ-генерация выключена: не задан PRICETAGS_AI_KEY")
     import anthropic
-    return anthropic.Anthropic(timeout=180, max_retries=2)
+    # ключ только явно: без api_key SDK сам взял бы ANTHROPIC_API_KEY, а он у Claude Code свой
+    return anthropic.Anthropic(api_key=os.environ["PRICETAGS_AI_KEY"], timeout=180, max_retries=2)
 
 
 def _media(data):

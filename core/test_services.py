@@ -594,6 +594,13 @@ class AITest(SimpleTestCase):
             with self.assertRaises(ai.AIUnavailable):
                 ai.generate_template("ценник")
 
+    def test_key_from_pricetags_env_only(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "claude-code"}, clear=True):
+            self.assertFalse(ai.enabled())
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "claude-code", "PRICETAGS_AI_KEY": "ours"}, clear=True):
+            self.assertTrue(ai.enabled())
+            self.assertEqual(ai._client().api_key, "ours")
+
     def test_clean_on_first_try(self):
         c = FakeClient(reply(CLEAN))
         r = ai.generate_template("ценник", client=c)

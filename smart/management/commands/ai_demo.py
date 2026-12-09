@@ -15,7 +15,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         if not ai.enabled():
-            raise CommandError("нет ANTHROPIC_API_KEY в окружении")
+            raise CommandError("нет PRICETAGS_AI_KEY в окружении")
         root = Path(settings.BASE_DIR)
         # PDF уходит в Claude как document: API сам растеризует страницы, без pillow/pdfium
         runs = [("ai-sale-prompt", PROMPT, None),
