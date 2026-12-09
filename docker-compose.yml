@@ -44,6 +44,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # очередь на диске: после рестарта redis неподтверждённые задания вернутся воркеру (acks_late)
+    command: redis-server --appendonly yes
+    volumes: [redisdata:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -51,4 +54,5 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   media:
