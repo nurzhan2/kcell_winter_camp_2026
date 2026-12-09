@@ -7,13 +7,12 @@ from django.contrib.staticfiles import finders
 from django.db import connection, transaction
 from django.db.models import Sum
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema,
                                    extend_schema_view, inline_serializer)
 from rest_framework import filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.parsers import BaseParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
@@ -73,8 +72,16 @@ class CSVParser(BaseParser):
         return stream.read()  # bytes: кодировку определит sync.decode
 
 
+def found(qs, msg, **kw):
+    """get_object_or_404, но 404 в общем формате {"errors": [...]} и без имени модели."""
+    obj = qs.filter(**kw).first()
+    if obj is None:
+        raise NotFound({"errors": [msg]})
+    return obj
+
+
 def product_or_first(pid):
-    p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
+    p = found(Product.objects, f"товар не найден: {pid}", pk=pid) if pid else Product.objects.first()
     if p is None:
         raise ValidationError({"errors": ["нет товаров, запустите manage.py seed"]})
     return p.data
@@ -97,7 +104,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         if not qr:
             raise ValidationError({"errors": ["параметр qr обязателен"]})
         # сканер может вернуть ссылку без завершающего слеша
-        p = get_object_or_404(Product, qr_data__in=[qr, qr.rstrip("/"), qr.rstrip("/") + "/"])
+        p = found(Product.objects, "товар с таким QR не найден", qr_data__in=[qr, qr.rstrip("/"), qr.rstrip("/") + "/"])
         st = pricing.stale(ids={p.pk})
         return Response({**ProductSerializer(p).data,
                          "stale": {"old": st[0]["old"], "new": st[0]["new"]} if st else None})
@@ -166,7 +173,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     def reprint(self, request):
         ser = ReprintSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        t = get_object_or_404(Template, slug=ser.validated_data["template"])
+        t = found(Template.objects, f"шаблон не найден: {ser.validated_data['template']}", slug=ser.validated_data["template"])
         items = [(r["_data"], r["copies"]) for r in pricing.stale()]
         if not items:
             raise ValidationError({"errors": ["устаревших ценников нет"]})
@@ -273,7 +280,7 @@ def prepare(request, limit):
     if total > limit:
         return None, None, None, Response(
             {"errors": [f"слишком много ценников: {total}, лимит {limit}"]}, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
-    t = get_object_or_404(Template, slug=req["template"])
+    t = found(Template.objects, f"шаблон не найден: {req['template']}", slug=req["template"])
     return req, t, load_items(req["items"]), None
 
 

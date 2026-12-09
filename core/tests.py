@@ -235,7 +235,8 @@ class PrintTests(ServiceMocks):
 
     def test_errors(self):
         self.assertEqual(self.client.post("/api/print/", self.body(copies=201), format="json").status_code, 413)
-        self.assertEqual(self.client.post("/api/print/", {**self.body(), "template": "nope"}, format="json").status_code, 404)
+        r = self.client.post("/api/print/", {**self.body(), "template": "nope"}, format="json")
+        self.assertEqual((r.status_code, r.json()), (404, {"errors": ["шаблон не найден: nope"]}))
         r = self.client.post("/api/print/", {"template": "test-tag", "items": [{"product": "nope"}]}, format="json")
         self.assertEqual(r.status_code, 404)
         r = self.client.post("/api/print/", self.body(copies=0), format="json")
