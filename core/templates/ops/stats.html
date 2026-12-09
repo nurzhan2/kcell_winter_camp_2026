@@ -1,0 +1,158 @@
+{% load l10n %}<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="30">
+<title>Статистика · ценник.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07060b;--bg2:#0f0d17;--fg:#f4f2fa;--muted:#9a95ad;--a1:#8b5cf6;--a2:#d946ef;--a3:#22d3ee;--line:rgba(255,255,255,.08);
+  --ok:#34d399;--warn:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;width:640px;height:640px;top:-260px;right:-200px;border-radius:50%;filter:blur(120px);opacity:.25;
+  background:var(--a1);z-index:-1}
+a{color:inherit;text-decoration:none}
+.wrap{width:min(1200px,92vw);margin:0 auto}
+.display{font-family:Unbounded,sans-serif;letter-spacing:-.02em;line-height:1}
+.grad{background:linear-gradient(90deg,var(--a1),var(--a2),var(--a3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.eyebrow{font-size:13px;text-transform:uppercase;letter-spacing:.2em;color:var(--muted)}
+
+.nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
+.nav .logo{font-family:Unbounded;font-weight:800;font-size:18px}
+.nav .links{display:flex;gap:28px;font-size:14px}
+.nav .links a{opacity:.7;transition:opacity .2s}
+.nav .links a:hover,.nav .links a.on{opacity:1}
+
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin:40px 0 36px;flex-wrap:wrap}
+.head h1{font-size:clamp(36px,5vw,64px);font-weight:800}
+.head .live{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.head .live i{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.kpi{padding:24px;border-radius:20px;background:var(--bg2);border:1px solid var(--line)}
+.kpi .lbl{font-size:13px;color:var(--muted)}
+.kpi .num{font-family:Unbounded;font-weight:800;font-size:clamp(28px,3vw,42px);margin-top:10px}
+.kpi .num small{font-size:.45em;font-weight:600;color:var(--muted);margin-left:4px}
+.kpi .sub{margin-top:8px;font-size:13px;color:var(--muted)}
+.kpi.accent{background:linear-gradient(160deg,#1f1830,#0f0d17);border-color:rgba(139,92,246,.35)}
+.kpi.warn .num{color:var(--warn)}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.pill b{color:var(--fg);margin-left:4px}
+.pill.done b{color:var(--ok)} .pill.failed b{color:var(--bad)} .pill.queued b,.pill.running b{color:var(--warn)}
+
+.row{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+.panel{padding:28px;border-radius:20px;background:var(--bg2);border:1px solid var(--line)}
+.panel h2{font-family:Unbounded;font-size:18px;font-weight:600;margin-bottom:6px}
+.panel .hint{font-size:13px;color:var(--muted);margin-bottom:20px}
+.chart svg{width:100%;height:auto;display:block}
+.chart .bar{fill:url(#g)}
+.chart .bar.zero{fill:rgba(255,255,255,.06)}
+.chart text{fill:var(--muted);font-size:11px;font-family:Inter}
+.chart .base{stroke:var(--line)}
+
+.top{list-style:none;display:flex;flex-direction:column;gap:16px}
+.top .name{display:flex;justify-content:space-between;font-size:14px;gap:12px}
+.top .name span{color:var(--muted);white-space:nowrap}
+.top .track{height:8px;border-radius:999px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden}
+.top .track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--a1),var(--a2))}
+.empty{color:var(--muted);font-size:14px;padding:20px 0}
+
+footer{margin:48px 0 32px;display:flex;justify-content:space-between;gap:16px;color:var(--muted);font-size:13px;flex-wrap:wrap}
+footer code{color:var(--a3)}
+
+@media (max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}.nav .links{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="nav">
+    <a href="/" class="logo">ценник.</a>
+    <div class="links">
+      <a href="/editor/">Редактор</a>
+      <a href="/m/">Мобилка</a>
+      <a href="/stats/" class="on">Статистика</a>
+      <a href="/api/docs/">API</a>
+    </div>
+  </nav>
+
+  <div class="head">
+    <div>
+      <div class="eyebrow">Наблюдаемость</div>
+      <h1 class="display">Печать <span class="grad">сегодня</span></h1>
+    </div>
+    <div class="live"><i></i>обновляется каждые 30 с</div>
+  </div>
+
+  <section class="kpis">
+    <div class="kpi accent">
+      <div class="lbl">Ценников за сегодня</div>
+      <div class="num">{{ today }}</div>
+      <div class="sub">всего {{ total }}</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Время рендера PDF</div>
+      <div class="num">{% if p50 is None %}—{% else %}{{ p50 }}<small>мс</small>{% endif %}</div>
+      <div class="sub">p50 · p95 {% if p95 is None %}—{% else %}{{ p95 }} мс{% endif %} · заданий: {{ renders }}</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Задания печати</div>
+      <div class="num">{{ jobs.done }}<small>готово</small></div>
+      <div class="pills">
+        {% for s, n in jobs.items %}<span class="pill {{ s }}">{{ s }}<b>{{ n }}</b></span>{% endfor %}
+      </div>
+    </div>
+    <div class="kpi{% if stale.tags %} warn{% endif %}">
+      <div class="lbl">Устаревшие ценники</div>
+      <div class="num">{% if stale is None %}—{% else %}{{ stale.tags }}{% endif %}</div>
+      <div class="sub">
+        {% if stale is None %}появится вместе с /api/products/stale/{% else %}{{ stale.products }} товаров с новой ценой{% endif %}
+      </div>
+      <div class="sub">очередь {% if queue is None %}{% if redis %}нет связи с Redis{% else %}— (eager){% endif %}{% else %}{{ queue }}{% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="panel chart">
+      <h2>Ценники по часам</h2>
+      <div class="hint">последние 24 часа · {{ day_total }} шт., пик {{ chart.max }} в час</div>
+      {% localize off %}<svg viewBox="0 0 {{ chart.w }} {{ chart.h }}" role="img" aria-label="Ценники по часам за 24 часа">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#d946ef"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+        <line class="base" x1="24" x2="{{ chart.w }}" y1="{{ chart.base }}" y2="{{ chart.base }}"/>
+        {% for b in chart.bars %}
+        {% if b.n %}<rect class="bar" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3"><title>{{ b.label }}: {{ b.n }}</title></rect>
+        {% else %}<rect class="bar zero" x="{{ b.x }}" y="{{ chart.base|add:-2 }}" width="{{ b.w }}" height="2"><title>{{ b.label }}: 0</title></rect>{% endif %}
+        {% if b.tick %}<text x="{{ b.cx }}" y="{{ chart.h|add:-6 }}" text-anchor="middle">{{ b.label }}</text>{% endif %}
+        {% endfor %}
+      </svg>{% endlocalize %}
+    </div>
+    <div class="panel">
+      <h2>Топ шаблонов</h2>
+      <div class="hint">по числу напечатанных ценников</div>
+      {% if top %}
+      <ul class="top">
+        {% for t in top %}
+        <li>
+          <div class="name"><a href="/api/templates/{{ t.template__slug }}/preview/">{{ t.template__name }}</a><span>{{ t.tags }} шт. · {{ t.jobs }} печ.</span></div>
+          <div class="track"><i style="width:{{ t.pct }}%"></i></div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<div class="empty">Пока ничего не печатали: <a class="grad" href="/editor/">откройте редактор</a>.</div>{% endif %}
+    </div>
+  </section>
+
+  <footer>
+    <span>Те же цифры для Prometheus: <code><a href="/metrics">/metrics</a></code></span>
+    <span>Kcell Winter Camp · ценник.</span>
+  </footer>
+</div>
+</body>
+</html>

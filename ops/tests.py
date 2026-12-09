@@ -191,3 +191,42 @@ class MetricsTests(APITestCase):
             body = self.client.get("/metrics").content.decode()
         self.assertIn("pricetags_stale_products 2\n", body)
         self.assertIn("pricetags_stale_tags 9\n", body)
+
+
+class StatsPageTests(APITestCase):
+    def test_empty(self):
+        r = self.client.get("/stats/")
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Пока ничего не печатали")
+        self.assertContains(r, "<svg")
+        self.assertEqual(r.context["stale"], None)
+
+    def test_with_jobs(self):
+        t = Template.objects.create(slug="mini", name="Мини QR", data=TPL)
+        job(t, 4, 1200)
+        job(t, 6, 800)
+        job(t, 2, None, status="failed")
+        r = self.client.get("/stats/")
+        self.assertEqual((r.context["today"], r.context["total"]), (10, 10))
+        self.assertEqual((r.context["p50"], r.context["p95"]), (800, 1200))
+        self.assertEqual(r.context["chart"]["max"], 10)
+        self.assertContains(r, "Мини QR")
+        self.assertContains(r, 'class="pill failed">failed<b>1</b>', html=False)
+        # ru-локаль не должна превращать координаты SVG в "12,5"
+        svg = r.content.decode().split("<svg", 1)[1].split("</svg>", 1)[0]
+        self.assertNotRegex(svg, r'(x|y|width|height)="\d+,\d')
+
+    def test_stale_card(self):
+        with patch.object(stats, "stale", return_value={"products": 2, "tags": 9}):
+            r = self.client.get("/stats/")
+        self.assertContains(r, "2 товаров с новой ценой")
+
+    def test_chart(self):
+        from datetime import datetime
+
+        from ops.views import chart
+        hours = [(datetime(2026, 1, 1, h), n) for h, n in enumerate([0, 5, 10])]
+        c = chart(hours, w=324, h=224, pad=24)
+        self.assertEqual([b["h"] for b in c["bars"]], [0, 100, 200])
+        self.assertEqual(c["bars"][2]["y"], 0)
+        self.assertEqual(chart([(datetime(2026, 1, 1), 0)])["max"], 0)
