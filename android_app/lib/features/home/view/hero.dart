@@ -100,49 +100,52 @@ class _HeroStageState extends State<HeroStage> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final kc = context.kc;
-    return ColoredBox(
-      color: kc.heroBg,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          RepaintBoundary(child: CustomPaint(painter: _Ribbons(_drift))),
-          // низ hero уходит в чёрный
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [.55, 1],
-                colors: [Colors.transparent, Colors.black],
-              ),
-            ),
-          ),
-          PageView.builder(
-            controller: _pages,
-            itemCount: widget.slides.length,
-            onPageChanged: (_) => HapticFeedback.selectionClick(),
-            itemBuilder: (_, i) => _Slide(
-              slide: widget.slides[i],
-              offset: i - _page,
-              icon: AnimatedBuilder(
-                animation: Listenable.merge([_float, _drift]),
-                builder: (_, _) => _Tag(
-                  lift: Curves.easeInOut.transform(_float.value),
-                  phase: _drift.value * 2 * math.pi,
-                  ax: _ax,
-                  ay: _ay,
+    // ClipRect: размытая полоса не должна вылезать на блоки ниже hero
+    return ClipRect(
+      child: ColoredBox(
+        color: kc.heroBg,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            RepaintBoundary(child: CustomPaint(painter: _Ribbons(_drift))),
+            // низ hero уходит в чёрный
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [.55, 1],
+                  colors: [Colors.transparent, Colors.black],
                 ),
               ),
             ),
-          ),
-          if (widget.slides.length > 1)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 16,
-              child: _Dots(count: widget.slides.length, page: _page),
+            PageView.builder(
+              controller: _pages,
+              itemCount: widget.slides.length,
+              onPageChanged: (_) => HapticFeedback.selectionClick(),
+              itemBuilder: (_, i) => _Slide(
+                slide: widget.slides[i],
+                offset: i - _page,
+                icon: AnimatedBuilder(
+                  animation: Listenable.merge([_float, _drift]),
+                  builder: (_, _) => _Tag(
+                    lift: Curves.easeInOut.transform(_float.value),
+                    phase: _drift.value * 2 * math.pi,
+                    ax: _ax,
+                    ay: _ay,
+                  ),
+                ),
+              ),
             ),
-        ],
+            if (widget.slides.length > 1)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 16,
+                child: _Dots(count: widget.slides.length, page: _page),
+              ),
+          ],
+        ),
       ),
     );
   }

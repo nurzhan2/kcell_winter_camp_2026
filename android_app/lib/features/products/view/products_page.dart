@@ -189,9 +189,12 @@ class _ProductsViewState extends State<ProductsView> {
             padding: const EdgeInsets.only(bottom: 16),
             itemCount: s.items.length,
             separatorBuilder: (_, _) => const Divider(indent: 64),
-            itemBuilder: (_, i) => ProductRow(
-              product: s.items[i],
-              copies: sel.copiesOf(s.items[i].id),
+            itemBuilder: (_, i) => Appear(
+              index: i,
+              child: ProductRow(
+                product: s.items[i],
+                copies: sel.copiesOf(s.items[i].id),
+              ),
             ),
           ),
         },
