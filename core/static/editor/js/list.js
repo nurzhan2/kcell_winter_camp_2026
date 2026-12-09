@@ -21,12 +21,14 @@
     ul.innerHTML = '';
     items.forEach((t) => {
       const li = document.createElement('li');
-      li.className = ED.tpl && ED.tpl.slug === t.slug && !ED.isNew ? 'on' : '';
-      li.innerHTML = '<b></b><small></small>';
-      li.firstChild.textContent = t.name;
-      li.lastChild.textContent = `${t.slug} · ${t.width_mm}×${t.height_mm} мм`;
+      li.className = 'card' + (ED.tpl && ED.tpl.slug === t.slug && !ED.isNew ? ' on' : '');
+      li.innerHTML = '<div class="thumb"><span class="ms">sell</span></div><b></b><small></small>';
+      li.querySelector('b').textContent = t.name;
+      li.querySelector('small').textContent = `${t.width_mm}×${t.height_mm} мм`;
+      li.title = t.slug;
       li.onclick = () => open(t.slug);
       ul.appendChild(li);
+      if (!ED.USE_MOCK) ED.fillThumb(li.querySelector('.thumb'), t);
     });
   }
 

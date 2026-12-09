@@ -15,7 +15,7 @@ button,input,select{font:inherit;color:inherit}
 .status.ok{color:var(--ok)}
 .status.err{color:var(--err)}
 
-.app{flex:1;min-height:0;display:grid;grid-template-columns:240px 1fr 300px}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:320px 1fr 300px}
 .col{min-height:0;overflow:auto;padding:12px}
 .list{border-right:1px solid var(--line);background:var(--panel)}
 .props{border-left:1px solid var(--line);background:var(--panel)}
@@ -128,3 +128,15 @@ kbd{font:600 11px Inter,sans-serif;background:var(--panel2);border:1px solid var
 .pm-busy{position:absolute;right:12px;top:10px;font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted)}
 .pm-busy[hidden]{display:none}
 [hidden]{display:none!important}
+
+.gallery{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);cursor:pointer;min-width:0;transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.card.on{border-color:var(--accent);background:rgba(139,92,246,.15)}
+.card b{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card small{color:var(--muted);font-size:11px}
+.thumb{position:relative;height:110px;margin-bottom:6px;border-radius:8px;background:#0f0f16;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.thumb .ms{color:var(--line);font-size:28px;width:28px;height:28px}
+.thumb.fail .ms{color:var(--err)}
+.thumb iframe{position:absolute;left:50%;top:50%;width:var(--w);height:var(--h);border:0;background:none;pointer-events:none;
+  transform:translate(-50%,-50%) scale(var(--k))}

@@ -2,6 +2,7 @@
 window.ED = {
   DEBUG: new URLSearchParams(location.search).get('debug') === '1',
   USE_MOCK: false,
+  DEFAULT_PRODUCT: 'apple-iphone-18-pro-max-256-burgundy',
   tpl: null,        // редактируемый черновик
   isNew: false,
   dirty: false,
