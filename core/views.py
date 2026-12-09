@@ -1,4 +1,5 @@
 import json
+import math
 import logging
 import time
 
@@ -12,7 +13,7 @@ from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResp
                                    extend_schema_view, inline_serializer)
 from rest_framework import filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, Throttled, ValidationError
 from rest_framework.parsers import BaseParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
@@ -58,6 +59,9 @@ def exception_handler(exc, ctx):
     resp = drf_handler(exc, ctx)
     if resp is not None and isinstance(exc, ValidationError):
         resp.data = {"errors": flatten(resp.data)}
+    elif resp is not None and isinstance(exc, Throttled):
+        wait = f", повторите через {math.ceil(exc.wait / 60)} мин" if exc.wait else ""
+        resp.data = {"errors": [f"слишком много запросов{wait}"]}
     return resp
 
 

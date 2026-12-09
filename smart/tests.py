@@ -74,11 +74,20 @@ from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 
 from core.services import ai  # noqa: E402
 from core.test_services import FakeClient, reply  # noqa: E402
+from django.contrib.auth.models import User  # noqa: E402
+from django.core.cache import cache  # noqa: E402
+
+from smart.views import AIRateThrottle  # noqa: E402
 
 GEN = "/api/templates/generate/"
 
 
 class AiApiTest(APITestCase):
+    def setUp(self):
+        cache.clear()  # счётчики лимита живут в кэше и не должны переходить между тестами
+        self.user = User.objects.create_user("editor", password="pw")
+        self.client.force_login(self.user)
+
     def test_status_disabled(self):
         with mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": ""}):
             self.assertEqual(self.client.get("/api/ai/status").json()["enabled"], False)
@@ -123,3 +132,41 @@ class AiApiTest(APITestCase):
         with mock.patch.object(ai, "_client", return_value=FakeClient(*[reply("нет")] * 3)):
             r = self.client.post(GEN, {"prompt": "ценник"}, format="json")
         self.assertEqual(r.status_code, 422)
+
+
+class AiAccessTest(APITestCase):
+    RESULT = {"template": CLEAN, "lint": {"score": 100, "grade": "A", "issues": []},
+              "iterations": 1, "log": [], "steps": []}
+
+    def setUp(self):
+        cache.clear()
+
+    def test_guest_403_and_model_not_called(self):
+        for key in ("test", ""):  # и при включённом, и при выключенном ИИ
+            with mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": key}),                     mock.patch.object(ai, "generate_template") as gen:
+                r = self.client.post(GEN, {"prompt": "ценник"}, format="json")
+            self.assertEqual(r.status_code, 403)
+            self.assertNotIn("WWW-Authenticate", r)
+            gen.assert_not_called()
+        # статус для кнопки остаётся открытым
+        self.assertEqual(self.client.get("/api/ai/status/").status_code, 200)
+
+    def test_default_rate(self):
+        self.assertEqual(AIRateThrottle().get_rate(), "20/hour")
+
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
+    def test_limit_20_per_hour_per_user(self):
+        a = User.objects.create_user("a", password="pw")
+        b = User.objects.create_user("b", password="pw")
+        self.client.force_login(a)
+        with mock.patch.object(ai, "generate_template", return_value=self.RESULT) as gen:
+            for _ in range(20):
+                self.assertEqual(self.client.post(GEN, {"prompt": "ценник"}, format="json").status_code, 200)
+            r = self.client.post(GEN, {"prompt": "ценник"}, format="json")
+            self.assertEqual(r.status_code, 429)
+            self.assertTrue(r.json()["errors"][0].startswith("слишком много запросов, повторите через"))
+            self.assertGreater(int(r["Retry-After"]), 0)
+            self.assertEqual(gen.call_count, 20)  # 21-й до модели не дошёл
+            # лимит личный: другой пользователь не заблокирован
+            self.client.force_login(b)
+            self.assertEqual(self.client.post(GEN, {"prompt": "ценник"}, format="json").status_code, 200)

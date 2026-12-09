@@ -3,11 +3,12 @@ import logging
 import anthropic
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema, inline_serializer
-from rest_framework import serializers, status
-from rest_framework.decorators import api_view, parser_classes
+from rest_framework import permissions, serializers, status
+from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 
 from core.models import Product
 from core.serializers import DraftPreviewSerializer, ErrorsSerializer
@@ -37,6 +38,11 @@ SALE_RED = OpenApiExample("красный ценник с маленьким QR"
         {"id": "qr-bg", "type": "rect", "x": 43, "y": 19, "w": 15, "h": 15, "fill": "#ffffff"},
         {"id": "qr", "type": "qr", "x": 44, "y": 20, "w": 13, "h": 13, "bind": "qr_data"},
     ]}})
+
+
+class AIRateThrottle(UserRateThrottle):
+    """Каждый вызов generate тратит платные токены: лимит на пользователя, DEFAULT_THROTTLE_RATES["ai"]."""
+    scope = "ai"
 
 
 def _template_and_product(request):
@@ -84,7 +90,8 @@ def ai_status(request):
     summary="Сгенерировать шаблон ИИ",
     description="Текст и/или фото образца (PNG/JPEG/WEBP/PDF) -> шаблон. Модель проверяет себя: validate + lint, "
                 "найденные проблемы уходят ей обратно на исправление (до 3 итераций), остаток дочинивает autofix. "
-                "В БД ничего не пишется: шаблон открывается в редакторе как черновик. 503, если ИИ выключен.",
+                "В БД ничего не пишется: шаблон открывается в редакторе как черновик. 503, если ИИ выключен. "
+                "Нужен вход; лимит AI_RATE (по умолчанию 20/hour) на пользователя, сверх него 429.",
     request={"application/json": inline_serializer("GenerateJson", {"prompt": serializers.CharField()}),
              "multipart/form-data": inline_serializer("GenerateForm", {
                  "prompt": serializers.CharField(required=False), "image": serializers.FileField(required=False)})},
@@ -95,8 +102,12 @@ def ai_status(request):
         "template": serializers.JSONField(), "lint": LINT, "iterations": serializers.IntegerField(),
         "log": serializers.ListField(child=serializers.CharField()),
         "steps": serializers.ListField(child=serializers.DictField())}),
-        400: ERRORS, 422: ERRORS, 502: ERRORS, 503: ERRORS})
+        400: ERRORS, 403: OpenApiResponse(description="нужен вход"),
+        422: ERRORS, 429: OpenApiResponse(ErrorsSerializer, "лимит генераций, см. Retry-After"),
+        502: ERRORS, 503: ERRORS})
 @api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated])
+@throttle_classes([AIRateThrottle])
 @parser_classes([JSONParser, MultiPartParser, FormParser])
 def generate(request):
     if not ai.enabled():

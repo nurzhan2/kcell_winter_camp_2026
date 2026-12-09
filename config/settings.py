@@ -108,6 +108,8 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.BasicAuthentication",
     ],
     "EXCEPTION_HANDLER": "core.views.exception_handler",
+    # лимиты действуют только там, где view подключает throttle_classes (сейчас только ИИ-генерация)
+    "DEFAULT_THROTTLE_RATES": {"ai": os.getenv("AI_RATE", "20/hour")},
 }
 
 SPECTACULAR_SETTINGS = {
@@ -172,6 +174,10 @@ MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
 
 # Celery: локально без Redis задачи выполняются сразу (eager), в compose через redis + worker
 REDIS_URL = os.getenv("REDIS_URL", "")
+# счётчики лимитов DRF живут в кэше: в compose он общий на все процессы gunicorn через Redis
+if REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
+
 CELERY_BROKER_URL = REDIS_URL or "memory://"
 CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "1" if not REDIS_URL else "0") == "1"
 CELERY_TASK_IGNORE_RESULT = True

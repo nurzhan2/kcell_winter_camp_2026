@@ -7,6 +7,10 @@
 
   function showErr(m) { err.hidden = !m; err.textContent = m || ''; }
 
+  // генерация тратит платные токены, поэтому только после входа (как сохранение)
+  const LOGIN = 'Генерация ИИ доступна после входа: кнопка «Войти» вверху справа';
+  const guest = () => !ED.USE_MOCK && !window.ED_AUTH;
+
   function step(text, cls) {
     const li = document.createElement('li');
     li.textContent = text;
@@ -15,11 +19,17 @@
     return li;
   }
 
-  const open = () => { modal.hidden = false; $('ai-mock').hidden = !ED.mocked.ai; prompt.focus(); };
+  const open = () => {
+    modal.hidden = false;
+    $('ai-mock').hidden = !ED.mocked.ai;
+    showErr(guest() ? LOGIN : '');
+    prompt.focus();
+  };
   const close = () => { if (!busy) modal.hidden = true; };
 
   async function generate() {
     const text = prompt.value.trim(), file = img.files[0];
+    if (guest()) return showErr(LOGIN);
     if (!text && !file) return showErr('Опишите ценник или загрузите фото');
     if (ED.dirty && !confirm('Есть несохранённые изменения. Результат откроется как новый черновик. Продолжить?')) return;
     showErr('');
@@ -51,7 +61,9 @@
     } catch (e) {
       wait.remove();
       const m = e.data && (e.data.detail || (e.data.errors || []).join('; '));
-      showErr(e.status === 503 ? (m || 'ИИ не настроен: нет ключа PRICETAGS_AI_KEY') : 'Не удалось сгенерировать: ' + (m || e.status || e.message));
+      if (e.status === 401 || e.status === 403) showErr(LOGIN);  // сессия истекла
+      else if (e.status === 429) showErr('Лимит генераций ИИ исчерпан: ' + (m || 'попробуйте позже'));
+      else showErr(e.status === 503 ? (m || 'ИИ не настроен: нет ключа PRICETAGS_AI_KEY') : 'Не удалось сгенерировать: ' + (m || e.status || e.message));
     } finally {
       busy = false;
       go.disabled = false;
