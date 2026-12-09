@@ -24,7 +24,7 @@
     {"id": "dot-orange", "type": "circle", "x": 18, "y": 33, "w": 4, "h": 4, "fill": "#f26f21"},
 
     {"id": "big-circle", "type": "circle", "x": 22, "y": 38, "w": 33, "h": 33, "fill": "#b8dc4a"},
-    {"id": "price", "type": "text", "x": 22, "y": 48, "w": 33, "h": 13,
+    {"id": "price", "type": "text", "x": 32, "y": 48, "w": 22, "h": 13,
      "template": "{price_with_tariff|money} {currency|symbol}",
      "font_size": 10, "weight": 800, "color": "#1b1b1b", "align": "center", "valign": "middle", "fit": "shrink"},
 
