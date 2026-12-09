@@ -1,3 +1,31 @@
 {% load static %}<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kcell Ценники</title></head><body><p>Kcell Ценники: в работе</p></body></html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8b5cf6">
+<meta name="color-scheme" content="dark light">
+<title>Kcell Ценники</title>
+<link rel="manifest" href="{% static 'mobile/manifest.webmanifest' %}">
+<link rel="icon" href="{% static 'mobile/icons/icon-192.png' %}">
+<link rel="apple-touch-icon" href="{% static 'mobile/icons/icon-192.png' %}">
+<link rel="stylesheet" href="{% static 'mobile/app.css' %}">
+</head><body>
+<header class="top"><b id="title">Сканер</b><span id="cart-badge" class="badge" hidden></span></header>
+<div id="offline" class="offline" hidden>Нет сети: сканер и печать недоступны</div>
+<main id="view"></main>
+<div id="toast" class="toast" hidden></div>
+<nav class="nav">
+  <button data-tab="scan"><i>▣</i>Сканер</button>
+  <button data-tab="products"><i>☰</i>Товары</button>
+  <button data-tab="jobs"><i>⎙</i>Задания</button>
+</nav>
+<script>
+window.MOBILE = {
+  base: "{% static 'mobile/' %}",
+  sw: "{% static 'mobile/sw.js' %}",
+  vendor: "{% static 'mobile/vendor/html5-qrcode.min.js' %}"
+};
+</script>
+<script src="{% static 'mobile/mock.js' %}"></script>
+<script src="{% static 'mobile/app.js' %}"></script>
+</body></html>

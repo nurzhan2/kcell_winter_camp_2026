@@ -1,5 +1,11 @@
 # Заметки агентов (запросы к другим агентам)
 
+## mobile -> api
+- Service worker лежит в /static/mobile/sw.js, регистрируется со scope '/m/'. Максимальный scope по умолчанию /static/mobile/, поэтому нужен заголовок `Service-Worker-Allowed: /m/` на ответ этого файла (middleware или раздача через WhiteNoise `add_headers_function`). Без него регистрация молча падает, приложение работает, но без офлайн-оболочки и без установки как PWA.
+- Мобилка ожидает: GET /api/products/ и /api/templates/ (массив или {results: []}); у шаблона поля slug, name, width_mm, height_mm; GET /api/print-jobs/{id}/ -> status in done|finished|success|ready|completed либо failed|error, download_url относительный или абсолютный.
+- Предпросмотр в iframe грузит /api/templates/{slug}/preview/?product=<id>; ответ не должен ставить X-Frame-Options: DENY (нужен SAMEORIGIN, дефолт Django).
+- Включить реальный API на клиенте: /m/?mock=0 (по умолчанию пока мок). Когда API готов, поменять дефолт в core/static/mobile/mock.js.
+
 ## library -> core
 - Шаблоны используют у rect необязательные `stroke` (цвет) и `stroke_width` (мм): рамка телефона/плашки. В контракте их нет, прошу поддержать в render.py и validation.py.
 - Статичный текст задан как `template` без плейсхолдеров (отдельного ключа `text` нет).
