@@ -2,6 +2,7 @@ from django.test import SimpleTestCase
 
 from core.services.formatting import NNBSP, money, render_template_string, resolve
 from core.services.layout import compute_layout
+from core.services.render import fit_font, render_document_html, render_tag_html
 from core.services.units import to_mm
 from core.services.validation import validate_template
 
@@ -179,3 +180,57 @@ class ValidationTest(SimpleTestCase):
     def test_too_big_for_a4(self):
         e = self.errs(tpl(width_mm=250, elements=[]))
         self.assertIn("не помещается", e[0])
+
+
+class RenderTest(SimpleTestCase):
+    def test_tag(self):
+        html = render_tag_html(TEMPLATE, PRODUCT)
+        self.assertIn(f"69{NNBSP}166 x 6", html)
+        self.assertIn(f"414{NNBSP}996 ₸", html)
+        self.assertIn("Барлық бөліп төлеу нұсқалары", html)
+        self.assertIn("<svg", html)
+        self.assertIn("width:85mm;height:67mm", html)
+        self.assertIn("left:20mm;top:6mm;width:45mm;height:9mm", html)
+        self.assertIn("border-radius:50%", html)
+
+    def test_escapes_text(self):
+        html = render_tag_html(TEMPLATE, dict(PRODUCT, name="<b>x</b>"))
+        self.assertNotIn("<b>x</b>", html)
+        self.assertIn("&lt;b&gt;", html)
+
+    def test_bad_color_not_injected(self):
+        t = tpl()
+        t["elements"][1]["fill"] = "red;background:url(http://evil)"
+        self.assertNotIn("evil", render_tag_html(t, PRODUCT))
+
+    def test_missing_field_renders_empty(self):
+        p = {k: v for k, v in PRODUCT.items() if k != "installment"}
+        self.assertIn("<span></span>", render_tag_html(TEMPLATE, p))
+
+    def test_shrink(self):
+        self.assertEqual(fit_font("Short", 7, 81, 4), 7)
+        long = "Apple iPhone 18 Pro Max Burgundy, 256 GB, eSIM, титановый корпус, подарочная упаковка"
+        self.assertLess(fit_font(long, 7, 81, 4), 7)
+        html = render_tag_html(TEMPLATE, dict(PRODUCT, name=long))
+        title = html.split('data-id="title"')[1].split(">")[0]
+        self.assertNotIn("font-size:7pt", title)
+        self.assertIn("font-size:", title)
+
+    def test_document(self):
+        html = render_document_html(TEMPLATE, [(PRODUCT, 10)])
+        self.assertTrue(html.startswith("<!DOCTYPE html>"))
+        self.assertIn("@page { size: 210mm 297mm; margin: 0 }", html)
+        self.assertIn("@font-face", html)
+        self.assertEqual(html.count('<section class="sheet">'), 2)
+        self.assertEqual(html.count('class="tag"'), 10)
+        self.assertIn('class="cut"', html)
+
+    def test_document_no_cut_marks(self):
+        html = render_document_html(TEMPLATE, [(PRODUCT, 2), (dict(PRODUCT, name="Другой"), 1)], cut_marks=False)
+        self.assertNotIn('class="cut"', html)
+        self.assertEqual(html.count('class="tag"'), 3)
+        self.assertIn("Другой", html)
+
+    def test_document_bad_page(self):
+        with self.assertRaises(ValueError):
+            render_document_html(TEMPLATE, [(PRODUCT, 1)], page="A3")
