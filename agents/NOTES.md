@@ -60,3 +60,37 @@
 (около 10 КБ PDF на ценник); следующий шаг - несколько воркеров Celery, у каждого свой браузер.
 - editor: POST /api/templates/preview/ с телом {"template": {черновик шаблона}, "product": "<id>"} -> text/html одного ценника, без сохранения; 400 {"errors": [...]} при невалидном шаблоне. Эндпоинт в api есть, редактор шлёт его первым; на 404/405 откатывается на PUT + GET /api/templates/{slug}/preview/ (при этом версия шаблона растёт на каждую правку).
 - Горячие клавиши редактора: Ctrl+Z / Ctrl+Y, стрелки 0.5 мм (Shift 5 мм), Ctrl+D, Delete, Alt при перетаскивании отключает направляющие.
+
+## core: lint библиотеки шаблонов (core/services/lint.py)
+Шаблоны не правились (это library), только отчёт. Текст меряется по самому длинному товару каталога.
+
+| Шаблон | Оценка | После autofix | Что нашёл |
+|---|---|---|---|
+| full-installment | A 90 | A 100 | low_contrast, text_font_small |
+| mini-qr | B 87 | A 93 | cut_margin, no_kazakh_text, text_font_small |
+| promo-bundle | A 93 | A 94 | no_kazakh_text, text_font_small |
+| sale-red | C 73 | A 94 | low_contrast, no_kazakh_text, qr_too_small |
+| shelf-label | C 73 | A 94 | no_kazakh_text, overlap, qr_quiet_zone |
+
+Подробно:
+- full-installment / minutes-lbl: [info] Текст 4.5 pt: мельче 6 pt читается только вплотную (есть autofix)
+- full-installment / gb-lbl: [info] Текст 4.5 pt: мельче 6 pt читается только вплотную (есть autofix)
+- full-installment / card-with-lbl: [info] Текст 5 pt: мельче 6 pt читается только вплотную (есть autofix)
+- full-installment / card-without-lbl: [info] Текст 5 pt: мельче 6 pt читается только вплотную (есть autofix)
+- full-installment / badge-tradein-txt: [warning] Контраст #ffffff на #f26f21 = 3.0:1, нужно от 4.5:1 (WCAG): под лампами магазина текст сольётся (есть autofix)
+- mini-qr / title: [warning] Меньше 1.5 мм до края: нож гильотины гуляет на 1 мм и может задеть элемент (есть autofix)
+- mini-qr / title: [info] Текст 4.5 pt: мельче 6 pt читается только вплотную
+- mini-qr / шаблон: [warning] Нет текста на казахском: закон о языках РК требует информацию для потребителя на государственном языке (добавьте, например, «Бағасы» рядом с ценой)
+- promo-bundle / phone-hint: [info] Текст 5 pt: мельче 6 pt читается только вплотную (есть autofix)
+- promo-bundle / шаблон: [warning] Нет текста на казахском: закон о языках РК требует информацию для потребителя на государственном языке (добавьте, например, «Бағасы» рядом с ценой)
+- sale-red / old: [warning] Контраст #ffd6e3 на #e0245e = 3.5:1, нужно от 4.5:1 (WCAG): под лампами магазина текст сольётся (есть autofix)
+- sale-red / qr: [error] QR 13 мм: со 30 см камера телефона его не возьмёт, нужно от 15 мм (есть autofix)
+- sale-red / шаблон: [warning] Нет текста на казахском: закон о языках РК требует информацию для потребителя на государственном языке (добавьте, например, «Бағасы» рядом с ценой)
+- shelf-label / qr: [warning] Вплотную к QR (inst): нужно ~1 мм пустого поля, иначе сканер путает края
+- shelf-label / qr: [error] inst и qr налезают друг на друга: QR перестанет читаться (есть autofix)
+- shelf-label / шаблон: [warning] Нет текста на казахском: закон о языках РК требует информацию для потребителя на государственном языке (добавьте, например, «Бағасы» рядом с ценой)
+
+library: стоит поправить вручную: sale-red (QR 13 мм -> 15 и белая плашка 17 мм, старая цена #ffd6e3 на красном 3.5:1), shelf-label (inst заходит на QR на 2 мм), всем кроме full-installment добавить строку на казахском.
+
+## core -> api
+- smart/urls.py подключён в config/urls.py ДО router: /api/templates/lint/, /autofix/, /generate/ иначе ловит detail-маршрут шаблона. Прошу добавить lint, autofix, generate в зарезервированные slug (как preview, import).
