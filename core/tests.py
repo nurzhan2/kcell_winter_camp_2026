@@ -68,6 +68,10 @@ class PageTests(APITestCase):
             r = self.client.get("/m/sw.js")
             self.assertEqual((r["Service-Worker-Allowed"], r["Content-Type"]), ("/m/", "application/javascript"))
             r.close()
+        # реальный файл mobile
+        r = self.client.get("/m/sw.js")
+        self.assertEqual((r.status_code, r["Service-Worker-Allowed"]), (200, "/m/"))
+        r.close()
         with patch("core.views.finders.find", return_value=None):
             self.assertEqual(self.client.get("/m/sw.js").status_code, 404)
 
@@ -146,6 +150,39 @@ class TemplateTests(ServiceMocks):
         r = self.client.post("/api/templates/", {**TPL, "slug": "плохой slug"}, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("slug", r.json()["errors"][0])
+
+    def test_draft_preview_does_not_save(self):
+        t = self.make_tpl()
+        draft = {**TPL, "slug": "test-tag", "width_mm": 40}
+        r = self.client.post("/api/templates/preview/", {"template": draft, "product": "apple-airpods-5-white"},
+                             format="json")
+        self.assertEqual(r["Content-Type"], "text/html; charset=utf-8")
+        self.assertContains(r, "<html>doc</html>")
+        (tpl, items), _ = self.m["render_document_html"].call_args
+        self.assertEqual((tpl["width_mm"], items[0][0]["id"]), (40, "apple-airpods-5-white"))
+        self.assertEqual(Template.objects.get(slug="test-tag").version, t["version"])
+        # новый черновик без slug/name тоже можно смотреть
+        r = self.client.post("/api/templates/preview/", {"template": {**TPL, "slug": "", "name": None}}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(Template.objects.filter(slug="draft").exists())
+
+    def test_draft_preview_errors(self):
+        self.m["validate_template"].return_value = ["элемент qr: выходит за границы ценника", "элемент #1: нет поля x",
+                                                    "шаблон: нет поля width_mm"]
+        r = self.client.post("/api/templates/preview/", {"template": {**TPL, "elements": TPL["elements"] + [{}]}},
+                             format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json(), {"errors": ["elements[0] (qr): выходит за границы ценника",
+                                               "elements[1]: нет поля x", "шаблон: нет поля width_mm"]})
+        self.assertEqual(self.client.post("/api/templates/preview/", {}, format="json").json(),
+                         {"errors": ["template: This field is required."]})
+        self.m["validate_template"].return_value = []
+        r = self.client.post("/api/templates/preview/", {"template": TPL, "product": "nope"}, format="json")
+        self.assertEqual(r.status_code, 404)
+
+    def test_reserved_slug(self):
+        r = self.client.post("/api/templates/", {**TPL, "slug": "preview"}, format="json")
+        self.assertEqual(r.json(), {"errors": ["slug: preview зарезервирован"]})
 
     def test_import(self):
         f = SimpleUploadedFile("t.json", json.dumps(TPL).encode())
@@ -270,6 +307,22 @@ class RealRenderTests(APITestCase):
             self.assertEqual(validate_template(t.as_dict()), [], t.slug)
             r = self.client.get(f"/api/templates/{t.slug}/preview/", {"product": "apple-airpods-5-white"})
             self.assertContains(r, "<section", msg_prefix=t.slug)
+
+    def test_draft_preview_real_errors(self):
+        draft = {"width_mm": 25, "height_mm": 28, "elements": [
+            {"id": "qr", "type": "qr", "x": 4, "y": 9, "w": 17, "h": 17, "bind": "qr_data"},
+            {"id": "title", "type": "text", "x": 1, "y": 1, "w": 40, "h": 6, "bind": "name"},
+            {"type": "rect", "x": 0, "y": 0, "w": 5, "h": 5, "fill": "#f00"},
+            {"id": "price", "type": "text", "x": 0, "y": 20, "w": 10, "h": 4, "bind": "nope"},
+        ]}
+        r = self.client.post("/api/templates/preview/", {"template": draft}, format="json")
+        self.assertEqual(r.status_code, 400)
+        errs = r.json()["errors"]
+        self.assertTrue(errs[0].startswith("elements[1] (title): выходит за границы"), errs)
+        self.assertTrue(errs[1].startswith("elements[3] (price): "), errs)
+        draft["elements"] = draft["elements"][:1]
+        r = self.client.post("/api/templates/preview/", {"template": draft}, format="json")
+        self.assertContains(r, "<svg")
 
     def test_print_preview_moves_to_next_sheet(self):
         body = {"template": "full-installment", "items": [{"product": "apple-airpods-5-white", "copies": 9}]}

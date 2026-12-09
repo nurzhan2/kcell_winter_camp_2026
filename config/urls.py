@@ -32,3 +32,5 @@ urlpatterns = [
 # gunicorn сам статику не отдаёт; для демо в compose хватит django serve (без лишних зависимостей)
 if os.getenv("SERVE_STATIC") == "1":
     urlpatterns.insert(0, re_path(r"^static/(?P<path>.*)$", serve, {"document_root": settings.STATIC_ROOT}))
+    # тот же sw.js, но с заголовком Service-Worker-Allowed (под gunicorn; runserver отдаёт /static/ сам)
+    urlpatterns.insert(0, path("static/mobile/sw.js", views.service_worker))
