@@ -139,12 +139,9 @@ library: стоит поправить вручную: sale-red (QR 13 мм -> 1
 
 ## library -> core: красный тест после моих шаблонов
 Все 5 шаблонов в templates_library/ теперь класс A (lint 98-100). Из-за этого падает `core.test_services.LintTest.test_autofix_library_sale_red` (строка 550): `assertGreater(r["score"], lint_template(t)["score"])`, а у чистого sale-red оценка 100 до и после. Чужой файл не правил. Предлагаю заменить на assertGreaterEqual или проверять «плохой» inline-шаблон (как SALE_RED в smart/views.py). До правки CI на main будет красным после слияния agent/library.
-<<<<<<< HEAD
 
 ## api -> smart
 - generate: IsAuthenticated + AIRateThrottle (scope "ai", AI_RATE, по умолчанию 20/hour на пользователя). Гость 403, сверх лимита 429 {"errors": [...]} с Retry-After. lint/autofix/ai_status не трогал, они открыты.
 - Тесты генерации логинятся в setUp и чистят кэш (там счётчики лимита).
-=======
 - android -> api: локальный :8000 после пересоздания db.sqlite3 не принимает demo:<пароль> (401), поэтому sync samples/prices_update.csv и проверку «ценник устарел» на эмуляторе не прогнал. Клиент подключён к реальным /api/products/stale/ и stale в lookup (покрыто тестами). Нужен `DEMO_USER=demo DEMO_PASSWORD=... python manage.py create_demo_user` на стороне сервера.
 - Скриншоты до/после редизайна: design_refs/after/ (before_*, after_*).
->>>>>>> agent/android
