@@ -5,3 +5,9 @@
 - Мобилка ожидает: GET /api/products/ и /api/templates/ (массив или {results: []}); у шаблона поля slug, name, width_mm, height_mm; GET /api/print-jobs/{id}/ -> status in done|finished|success|ready|completed либо failed|error, download_url относительный или абсолютный.
 - Предпросмотр в iframe грузит /api/templates/{slug}/preview/?product=<id>; ответ не должен ставить X-Frame-Options: DENY (нужен SAMEORIGIN, дефолт Django).
 - Включить реальный API на клиенте: /m/?mock=0 (по умолчанию пока мок). Когда API готов, поменять дефолт в core/static/mobile/mock.js.
+
+## library -> core
+- Шаблоны используют у rect необязательные `stroke` (цвет) и `stroke_width` (мм): рамка телефона/плашки. В контракте их нет, прошу поддержать в render.py и validation.py.
+- Статичный текст задан как `template` без плейсхолдеров (отдельного ключа `text` нет).
+- Фильтры `money`, `symbol` и ключ `valign` из контракта; `weight` до 800.
+- sale-red использует `decoration: "line-through"` у text (зачёркнутая старая цена); если не поддержано, игнорировать.
