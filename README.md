@@ -7,6 +7,7 @@ Kcell Winter Camp 2026, Python backend. Ценники по настраивае
 ![Конструктор ценников](docs/img/hero.gif)
 
 **Демо:** https://web-production-a909e215.up.railway.app · вход `demo` / `GGGolovkin`
+
 **Промо-ролик (33 с) и Android APK:** [страница релиза v1.0](https://github.com/nurzhan2/kcell_winter_camp_2026/releases/tag/v1.0)
 
 ## Проблема
