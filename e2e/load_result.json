@@ -1,0 +1,16 @@
+{
+  "mode": "http://127.0.0.1:8000",
+  "jobs": 10,
+  "tags_per_job": 50,
+  "concurrency": 5,
+  "jobs_ok": 10,
+  "tags": 500,
+  "pages": 70,
+  "total_sec": 10.6,
+  "tags_per_sec": 47.2,
+  "p50_sec": 4.7,
+  "p95_sec": 5.83,
+  "mean_sec": 4.31,
+  "errors": 0,
+  "error_kinds": {}
+}
