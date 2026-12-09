@@ -9,6 +9,7 @@ from core import views
 router = DefaultRouter()
 router.register("products", views.ProductViewSet)
 router.register("templates", views.TemplateViewSet)
+router.register("print-jobs", views.PrintJobViewSet)
 
 urlpatterns = [
     path("admin/", admin.site.urls),

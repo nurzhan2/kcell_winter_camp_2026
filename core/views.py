@@ -3,19 +3,20 @@ import logging
 import time
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.db import transaction
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
-from rest_framework import filters, status, viewsets
+from rest_framework import filters, mixins, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
-from core.models import Product, Template
-from core.serializers import PrintSerializer, ProductSerializer, TemplateSerializer
+from core.models import PrintJob, Product, Template
+from core.serializers import PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
-from core.tasks import build_document, load_items
+from core.tasks import build_document, load_items, render_print_job
 
 log = logging.getLogger("core")
 
@@ -149,3 +150,30 @@ def print_preview(request):
         return err
     built, err = build_or_400(t.as_dict(), items, req)
     return err or html_response(built[0])
+
+
+class PrintJobViewSet(mixins.CreateModelMixin, mixins.RetrieveModelMixin, mixins.ListModelMixin,
+                      viewsets.GenericViewSet):
+    queryset = PrintJob.objects.select_related("template")
+    serializer_class = PrintJobSerializer
+    filterset_fields = ["status"]
+
+    def create(self, request, *args, **kwargs):
+        req, t, items, err = prepare(request, settings.PRINT_JOB_LIMIT)
+        if err:
+            return err
+        tpl = t.as_dict()
+        job = PrintJob.objects.create(
+            template=t, template_version=t.version, tags=sum(c for _, c in items),
+            request={**req, "_template": tpl, "_items": items},
+        )
+        transaction.on_commit(lambda: render_print_job.delay(str(job.id)))
+        return Response({"id": str(job.id), "status": job.status}, status.HTTP_202_ACCEPTED,
+                        headers={"Location": f"/api/print-jobs/{job.id}/"})
+
+    @action(detail=True)
+    def download(self, request, pk=None):
+        job = self.get_object()
+        if job.status != PrintJob.Status.DONE:
+            return Response({"errors": [f"задание в статусе {job.status}"]}, status.HTTP_409_CONFLICT)
+        return FileResponse(job.file.open("rb"), content_type="application/pdf", filename=f"{job.id}.pdf")

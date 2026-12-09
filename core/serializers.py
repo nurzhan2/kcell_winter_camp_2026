@@ -2,7 +2,7 @@ from django.core.validators import validate_slug
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from core.models import Product, Template
+from core.models import PrintJob, Product, Template
 from core.services import validation
 
 
@@ -44,7 +44,7 @@ class TemplateSerializer(serializers.Serializer):
 
 class PrintItemSerializer(serializers.Serializer):
     product = serializers.CharField()
-    copies = serializers.IntegerField(min_value=1, max_value=10000, default=1)
+    copies = serializers.IntegerField(min_value=1, max_value=100000, default=1)
 
 
 class PrintSerializer(serializers.Serializer):
@@ -54,3 +54,20 @@ class PrintSerializer(serializers.Serializer):
     margin_mm = serializers.FloatField(min_value=0, max_value=50, default=8)
     gap_mm = serializers.FloatField(min_value=0, max_value=50, default=2)
     cut_marks = serializers.BooleanField(default=True)
+
+
+class PrintJobSerializer(serializers.ModelSerializer):
+    template = serializers.SlugRelatedField(slug_field="slug", read_only=True)
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PrintJob
+        fields = ["id", "status", "template", "template_version", "pages", "tags", "duration_ms",
+                  "download_url", "error", "created_at"]
+
+    def get_download_url(self, job) -> str | None:
+        if job.status != PrintJob.Status.DONE:
+            return None
+        url = f"/api/print-jobs/{job.id}/download/"
+        req = self.context.get("request")
+        return req.build_absolute_uri(url) if req else url

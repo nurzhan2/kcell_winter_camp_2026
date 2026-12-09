@@ -1,12 +1,15 @@
 import io
 import json
+import tempfile
+import uuid
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
+from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from core.models import Product, Template
+from core.models import PrintJob, Product, Template
 from core.services.layout import Layout
 
 TPL = {
@@ -165,3 +168,47 @@ class PrintTests(ServiceMocks):
         self.m["compute_layout"].side_effect = ValueError("ценник больше листа")
         r = self.client.post("/api/print/", self.body(), format="json")
         self.assertEqual(r.json(), {"errors": ["ценник больше листа"]})
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+class PrintJobTests(ServiceMocks):
+    def setUp(self):
+        super().setUp()
+        self.make_tpl()
+
+    def post_job(self, copies=300):
+        body = {"template": "mini-qr", "items": [{"product": "apple-airpods-5-white", "copies": copies}]}
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post("/api/print-jobs/", body, format="json")
+        return r
+
+    def test_eager_job_done(self):
+        self.m["compute_layout"].return_value = Layout(cols=7, rows=9, per_page=63, pages=5)
+        r = self.post_job()
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual(r.json()["status"], "queued")
+        job = self.client.get(f"/api/print-jobs/{r.json()['id']}/").json()
+        self.assertEqual((job["status"], job["pages"], job["tags"], job["template_version"]), ("done", 5, 300, 1))
+        self.assertIsNotNone(job["duration_ms"])
+        self.assertTrue(job["download_url"].endswith("/download/"))
+        d = self.client.get(job["download_url"])
+        self.assertEqual(d["Content-Type"], "application/pdf")
+        self.assertEqual(b"".join(d.streaming_content), PDF)
+
+    def test_job_uses_snapshot(self):
+        r = self.post_job()
+        self.client.patch("/api/templates/mini-qr/", {"width_mm": 40}, format="json")
+        job = PrintJob.objects.get(pk=r.json()["id"])
+        self.assertEqual(job.request["_template"]["width_mm"], 25)
+
+    def test_failed_job(self):
+        self.m["html_to_pdf"].side_effect = RuntimeError("chromium упал")
+        with self.assertLogs("core", "ERROR"):
+            r = self.post_job()
+        job = self.client.get(f"/api/print-jobs/{r.json()['id']}/").json()
+        self.assertEqual((job["status"], job["error"], job["download_url"]), ("failed", "chromium упал", None))
+        self.assertEqual(self.client.get(f"/api/print-jobs/{r.json()['id']}/download/").status_code, 409)
+
+    def test_limit_and_404(self):
+        self.assertEqual(self.post_job(copies=10001).status_code, 413)
+        self.assertEqual(self.client.get(f"/api/print-jobs/{uuid.uuid4()}/").status_code, 404)
