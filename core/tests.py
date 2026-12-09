@@ -24,4 +24,6 @@ class ApiTests(APITestCase):
         self.assertEqual(self.client.get("/api/tickets/stats/").json(), {"closed": 1})
 
     def test_html_page(self):
-        self.assertContains(self.client.get("/"), "Тикеты")
+        self.assertContains(self.client.get("/dashboard/"), "Тикеты")
+        self.assertContains(self.client.get("/"), "продукта")
+        self.assertEqual(self.client.get("/api/docs/").status_code, 200)
