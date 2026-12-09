@@ -1,3 +1,5 @@
+[![CI](https://github.com/nurzhan2/kcell_winter_camp_2026/actions/workflows/ci.yml/badge.svg)](https://github.com/nurzhan2/kcell_winter_camp_2026/actions/workflows/ci.yml)
+
 # Конструктор ценников
 
 Kcell Winter Camp 2026, Python backend. Ценники по настраиваемым шаблонам, выход: PDF на A4.
