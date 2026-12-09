@@ -32,18 +32,44 @@
     return `<!doctype html><meta charset="utf-8"><body style="margin:8px;background:#e5e5ea"><div style="position:relative;width:${num(t.width_mm)}mm;height:${num(t.height_mm)}mm;background:${color(t.background, '#fff')};outline:1px ${bs} ${color(b.color, '#bbb')};font-family:Inter,sans-serif">${els}</div></body>`;
   }
 
-  async function update() {
-    const t = ED.tpl, p = ED.product;
-    if (!t || !p) return;
-    if (ED.USE_MOCK) { frame.srcdoc = mockHtml(t, p); note.textContent = 'мок-превью'; return; }
+  let seq = 0;
+  let hasPost = null; // null: не проверяли, false: на сервере нет POST /api/templates/preview/
+
+  // превью черновика без сохранения; при 404/405 откат на PUT + GET
+  async function serverPreview(t, p, n) {
+    if (hasPost !== false) {
+      try {
+        const html = await ED.api('POST', '/api/templates/preview/', {template: t, product: p.id}, {text: true});
+        if (n !== seq) return;
+        hasPost = true;
+        frame.srcdoc = html;
+        note.textContent = 'серверное превью (черновик)';
+        return;
+      } catch (e) {
+        if (e.status !== 404 && e.status !== 405) {
+          if (n === seq) note.textContent = 'ошибка в шаблоне, превью не обновлено';
+          return;
+        }
+        hasPost = false;
+      }
+    }
     if (ED.isNew) { note.textContent = 'сохраните шаблон, чтобы увидеть серверное превью'; return; }
     if (ED.dirty && ED.save) {
       note.textContent = 'сохраняю…';
       if (!(await ED.save({quiet: true}))) { note.textContent = 'есть ошибки, превью устарело'; return; }
     }
+    if (n !== seq) return;
     frame.removeAttribute('srcdoc');
     frame.src = `/api/templates/${encodeURIComponent(t.slug)}/preview/?product=${encodeURIComponent(p.id)}&_=${Date.now()}`;
-    note.textContent = 'серверное превью';
+    note.textContent = 'серверное превью (после сохранения)';
+  }
+
+  async function update() {
+    const t = ED.tpl, p = ED.product;
+    if (!t || !p) return;
+    const n = ++seq;
+    if (ED.USE_MOCK) { frame.srcdoc = mockHtml(t, p); note.textContent = 'мок-превью'; return; }
+    await serverPreview(t, p, n);
   }
 
   function later() {
