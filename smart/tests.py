@@ -80,18 +80,18 @@ GEN = "/api/templates/generate/"
 
 class AiApiTest(APITestCase):
     def test_status_disabled(self):
-        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": ""}):
+        with mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": ""}):
             self.assertEqual(self.client.get("/api/ai/status").json()["enabled"], False)
             r = self.client.post(GEN, {"prompt": "ценник"}, format="json")
         self.assertEqual(r.status_code, 503)
-        self.assertIn("ANTHROPIC_API_KEY", r.json()["errors"][0])
+        self.assertIn("PRICETAGS_AI_KEY", r.json()["errors"][0])
 
-    @mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"})
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
     def test_status_enabled(self):
         body = self.client.get("/api/ai/status/").json()
         self.assertEqual((body["enabled"], body["model"]), (True, ai.MODEL))
 
-    @mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"})
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
     def test_generate_json(self):
         fake = FakeClient(reply(small_qr()), reply(CLEAN))
         with mock.patch.object(ai, "_client", return_value=fake):
@@ -101,7 +101,7 @@ class AiApiTest(APITestCase):
         self.assertEqual(r.json()["lint"]["grade"], "A")
         self.assertEqual(Template.objects.count(), 0)
 
-    @mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"})
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
     def test_generate_multipart_image(self):
         fake = FakeClient(reply(CLEAN))
         img = SimpleUploadedFile("tag.png", b"\x89PNG\r\n\x1a\nxxxx", content_type="image/png")
@@ -110,7 +110,7 @@ class AiApiTest(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(fake.calls[0]["messages"][0]["content"][0]["type"], "image")
 
-    @mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"})
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
     def test_generate_bad_input(self):
         self.assertEqual(self.client.post(GEN, {}, format="json").status_code, 400)
         img = SimpleUploadedFile("x.txt", b"hello", content_type="text/plain")
@@ -118,7 +118,7 @@ class AiApiTest(APITestCase):
             r = self.client.post(GEN, {"image": img}, format="multipart")
         self.assertEqual(r.status_code, 400)
 
-    @mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test"})
+    @mock.patch.dict("os.environ", {"PRICETAGS_AI_KEY": "test"})
     def test_generate_gives_up_422(self):
         with mock.patch.object(ai, "_client", return_value=FakeClient(*[reply("нет")] * 3)):
             r = self.client.post(GEN, {"prompt": "ценник"}, format="json")

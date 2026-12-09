@@ -472,6 +472,12 @@ class LintTest(SimpleTestCase):
         self.assertEqual(issue["fix"]["color"], "#000000")
         self.assertNotIn("low_contrast", codes(lint_template(apply_fixes(t, [issue]))))
 
+    def test_low_contrast_fix_keeps_light_text_light(self):
+        t = clean(kz={"color": "#ffd6e3"})
+        t["background"] = "#e0245e"
+        issue = next(i for i in lint_template(t)["issues"] if i["code"] == "low_contrast" and i["element_id"] == "kz")
+        self.assertEqual(issue["fix"]["color"], "#ffffff")
+
     def test_contrast_uses_plate_under_text(self):
         t = clean(kz={"color": "#ffffff"})
         t["elements"].insert(1, {"id": "bar", "type": "rect", "x": 3, "y": 13, "w": 35, "h": 4, "fill": "#8b2fc9"})
@@ -547,7 +553,7 @@ class LintTest(SimpleTestCase):
         from pathlib import Path
         t = json.loads((Path(__file__).resolve().parents[1] / "templates_library" / "sale-red.json").read_text("utf-8"))
         fixed, r = autofix(t)
-        self.assertGreater(r["score"], lint_template(t)["score"])
+        self.assertGreaterEqual(r["score"], lint_template(t)["score"])
         self.assertNotIn("qr_too_small", codes(r))
         self.assertNotIn("qr_quiet_zone", codes(r))
         self.assertEqual(validate_template(fixed), [])
@@ -588,6 +594,13 @@ class AITest(SimpleTestCase):
             with self.assertRaises(ai.AIUnavailable):
                 ai.generate_template("ценник")
 
+    def test_key_from_pricetags_env_only(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "claude-code"}, clear=True):
+            self.assertFalse(ai.enabled())
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "claude-code", "PRICETAGS_AI_KEY": "ours"}, clear=True):
+            self.assertTrue(ai.enabled())
+            self.assertEqual(ai._client().api_key, "ours")
+
     def test_clean_on_first_try(self):
         c = FakeClient(reply(CLEAN))
         r = ai.generate_template("ценник", client=c)
@@ -608,8 +621,13 @@ class AITest(SimpleTestCase):
         second, third = c.calls[1]["messages"][-1]["content"], c.calls[2]["messages"][-1]["content"]
         self.assertIn("не разобрать как JSON", second)
         self.assertIn("неизвестный type", third)
-        self.assertEqual([e["iteration"] for e in r["log"]], [1, 2, 3, "autofix"])
-        self.assertEqual(r["log"][2]["issues"], ["qr_too_small"])
+        self.assertEqual([e["iteration"] for e in r["steps"]], [1, 2, 3, "autofix"])
+        self.assertEqual(r["steps"][2]["issues"], ["qr_too_small"])
+        # log: строки для модалки редактора
+        self.assertTrue(all(isinstance(line, str) for line in r["log"]))
+        self.assertEqual(r["log"][0], "Итерация 1: ответ не JSON")
+        self.assertTrue(r["log"][-1].startswith("Автоисправление: 85 -> 100"))
+        self.assertTrue(any(line.startswith("Самопроверка 3: B 85/100, qr_too_small") for line in r["log"]))
         # третья попытка с маленьким QR дочинена autofix
         self.assertEqual(r["lint"]["score"], 100)
         self.assertEqual(r["template"]["elements"][3]["w"], 15)

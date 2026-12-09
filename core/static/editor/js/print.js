@@ -96,7 +96,15 @@
     if (!ED.tpl) return ED.status('Сначала откройте шаблон', 'err');
     if (ED.USE_MOCK) return ED.status('Печать недоступна в мок-режиме', 'err');
     // сервер печатает сохранённую версию шаблона
-    if ((ED.dirty || ED.isNew) && !(await ED.save({quiet: true}))) return;
+    let stale = false;
+    if (ED.dirty || ED.isNew) {
+      if (!(await ED.save({quiet: true}))) {
+        // без входа сохранить нельзя, но напечатать сохранённую на сервере версию можно
+        if (!(ED.authFail && !ED.isNew)) return;
+        stale = true;
+      }
+    }
+    $('pm-warn').hidden = !stale;
     copies = {};
     if (ED.product) copies[ED.product.id] = 4;
     drawItems();
