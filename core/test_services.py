@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from core.services.formatting import NNBSP, money, render_template_string, resolve
 from core.services.layout import compute_layout
 from core.services.pdf import html_to_pdf
-from core.services.render import fit_font, render_document_html, render_tag_html
+from core.services.render import TagCache, fit_font, render_document_html, render_tag_html, tag_cache
 from core.services.units import to_mm
 from core.services.validation import validate_template
 
@@ -291,6 +291,37 @@ class RenderTest(SimpleTestCase):
     def test_document_bad_page(self):
         with self.assertRaises(ValueError):
             render_document_html(TEMPLATE, [(PRODUCT, 1)], page="A3")
+
+
+class TagCacheTest(SimpleTestCase):
+    def setUp(self):
+        tag_cache.clear()
+
+    def test_hit(self):
+        a = render_tag_html(TEMPLATE, PRODUCT)
+        b = render_tag_html(tpl(), dict(PRODUCT))  # равные копии -> тот же ключ
+        self.assertEqual(a, b)
+        self.assertEqual((tag_cache.hits, tag_cache.misses), (1, 1))
+
+    def test_miss_on_change(self):
+        render_tag_html(TEMPLATE, PRODUCT)
+        render_tag_html(tpl(version=2), PRODUCT)
+        render_tag_html(TEMPLATE, dict(PRODUCT, price_with_tariff=1))
+        self.assertEqual((tag_cache.hits, tag_cache.misses), (0, 3))
+
+    def test_document_renders_each_product_once(self):
+        other = dict(PRODUCT, id="x", name="Другой")
+        render_document_html(TEMPLATE, [(PRODUCT, 5), (other, 5)])
+        render_document_html(TEMPLATE, [(PRODUCT, 5), (other, 5)])
+        self.assertEqual((tag_cache.hits, tag_cache.misses), (2, 2))
+
+    def test_limit(self):
+        c = TagCache(limit=2)
+        for k in "abc":
+            c.put(k, k)
+        self.assertIsNone(c.get("a"))
+        self.assertEqual(c.get("c"), "c")
+        self.assertEqual(len(c.data), 2)
 
 
 class PdfTest(SimpleTestCase):
