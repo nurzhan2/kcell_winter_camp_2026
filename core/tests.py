@@ -5,6 +5,7 @@ import tempfile
 import uuid
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
@@ -518,3 +519,89 @@ class StaleTests(ServiceMocks):
         with override_settings(PRINT_JOB_LIMIT=3):
             r = self.client.post("/api/products/stale/reprint/", {"template": "test-tag"}, format="json")
         self.assertEqual(r.status_code, 413)
+
+
+class ProductSyncTests(ServiceMocks):
+    AIRPODS = "apple-airpods-5-white"
+    S25 = "samsung-galaxy-s25-fe-128-white"
+
+    def post_csv(self, text, encoding="utf-8"):
+        return self.client.post("/api/products/sync/", data=text.encode(encoding), content_type="text/csv")
+
+    def test_requires_login(self):
+        self.client.logout()
+        r = self.client.post("/api/products/sync/", [{"id": self.AIRPODS, "price_with_tariff": 1}], format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(Product.objects.get(pk=self.AIRPODS).data["price_with_tariff"], 96012)
+
+    def test_json_upsert_partial(self):
+        rows = [
+            {"id": self.AIRPODS, "price_with_tariff": 89990},
+            {"id": self.S25, "name": Product.objects.get(pk=self.S25).name},  # без изменений
+            {"id": "xiaomi-15-256-black", "name": "Xiaomi 15 Black, 256 GB", "price_with_tariff": 399990,
+             "qr_data": "https://activ.kz/shop/shorturl/xiaomi15/"},
+        ]
+        r = self.client.post("/api/products/sync/", rows, format="json").json()
+        self.assertEqual((r["created"], r["updated"], r["unchanged"]), (1, 1, 1))
+        ch = r["price_changed"]
+        self.assertEqual([(c["product"], c["changed"]) for c in ch], [(self.AIRPODS, ["price_with_tariff"])])
+        self.assertEqual((ch[0]["old"]["price_with_tariff"], ch[0]["new"]["price_with_tariff"]), (96012, 89990))
+        p = Product.objects.get(pk=self.AIRPODS)
+        # остальные поля товара не потерялись
+        self.assertEqual((p.data["price_without_tariff"], p.data["tariff"]["internet_gb"], p.qr_data[:8]),
+                         (95990, 10, "https://"))
+        new = Product.objects.get(pk="xiaomi-15-256-black")
+        self.assertEqual((new.currency, new.qr_data), ("KZT", "https://activ.kz/shop/shorturl/xiaomi15/"))
+        self.assertEqual(self.client.get("/api/products/lookup/", {"qr": new.qr_data}).json()["id"], new.pk)
+
+    def test_sample_csv_from_1c(self):
+        with open(settings.BASE_DIR / "samples" / "prices_update.csv", "rb") as f:
+            r = self.client.post("/api/products/sync/", {"file": SimpleUploadedFile("prices.csv", f.read())}).json()
+        self.assertEqual((r["created"], r["updated"], r["unchanged"]), (0, 2, 2))
+        ch = {c["product"]: c for c in r["price_changed"]}
+        self.assertEqual(set(ch), {self.AIRPODS, self.S25})
+        self.assertEqual(ch[self.S25]["new"]["price_with_tariff"], 379992)  # "379 992" из 1С
+        self.assertEqual(ch[self.S25]["new"]["installment"], {"monthly_payment": 63332, "months": 6})
+        self.assertIn("installment", ch[self.S25]["changed"])
+
+    def test_csv_cp1251_and_comma(self):
+        text = "id;name;price_with_tariff\nnokia-3310-blue;Нокиа 3310 Синий;19 990\n"
+        r = self.post_csv(text, "cp1251").json()
+        self.assertEqual(r["created"], 1)
+        p = Product.objects.get(pk="nokia-3310-blue")
+        self.assertEqual((p.name, p.data["price_with_tariff"]), ("Нокиа 3310 Синий", 19990))
+        r = self.post_csv('id,price_with_tariff,installment.months\nnokia-3310-blue,"18990",6\n').json()
+        self.assertEqual(r["updated"], 1)
+        p.refresh_from_db()
+        self.assertEqual((p.data["price_with_tariff"], p.data["installment"]), (18990, {"months": 6}))
+
+    def test_errors_write_nothing(self):
+        rows = [{"id": self.AIRPODS, "price_with_tariff": 1},
+                {"id": "", "name": "x"},
+                {"id": "new-one"},
+                {"id": self.S25, "price_without_tariff": "дорого"},
+                {"id": self.AIRPODS, "price_with_tariff": 2}]
+        r = self.client.post("/api/products/sync/", rows, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()["errors"], [
+            "rows[1]: id обязателен, только латиница, цифры, - и _",
+            "rows[2] (new-one): новому товару нужен name",
+            "rows[3] (samsung-galaxy-s25-fe-128-white): price_without_tariff не число: 'дорого'",
+            "rows[4] (apple-airpods-5-white): id повторяется",
+        ])
+        self.assertEqual(Product.objects.get(pk=self.AIRPODS).data["price_with_tariff"], 96012)
+        self.assertEqual(self.client.post("/api/products/sync/", {"a": 1}, format="json").status_code, 400)
+        with override_settings(SYNC_LIMIT=1):
+            r = self.client.post("/api/products/sync/", rows[:2], format="json")
+        self.assertEqual(r.status_code, 413)
+
+    def test_sync_makes_printed_tags_stale(self):
+        body = {"template": "test-tag", "items": [{"product": self.AIRPODS, "copies": 5}]}
+        self.make_tpl()
+        self.client.post("/api/print/", body, format="json")
+        with open(settings.BASE_DIR / "samples" / "prices_update.csv", encoding="utf-8") as f:
+            r = self.post_csv(f.read()).json()
+        ch = {c["product"]: c for c in r["price_changed"]}
+        self.assertEqual((ch[self.AIRPODS]["printed_copies"], ch[self.S25]["printed_copies"]), (5, 0))
+        stale = self.client.get("/api/products/stale/").json()
+        self.assertEqual([(s["product"], s["copies"]) for s in stale], [(self.AIRPODS, 5)])

@@ -13,11 +13,11 @@ from drf_spectacular.utils import (OpenApiExample, OpenApiParameter, OpenApiResp
 from rest_framework import filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import MultiPartParser
+from rest_framework.parsers import BaseParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 
-from core import pricing
+from core import pricing, sync
 from core.models import PrintJob, Product, Template
 from core.serializers import DraftPreviewSerializer, ErrorsSerializer, ReprintSerializer, StaleSerializer, PrintJobSerializer, PrintSerializer, ProductSerializer, TemplateSerializer
 from core.services import pdf, render
@@ -65,6 +65,13 @@ def html_response(html):
     return HttpResponse(html, content_type="text/html; charset=utf-8")
 
 
+class CSVParser(BaseParser):
+    media_type = "text/csv"
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        return stream.read()  # bytes: кодировку определит sync.decode
+
+
 def product_or_first(pid):
     p = get_object_or_404(Product, pk=pid) if pid else Product.objects.first()
     if p is None:
@@ -93,6 +100,50 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         st = pricing.stale(ids={p.pk})
         return Response({**ProductSerializer(p).data,
                          "stale": {"old": st[0]["old"], "new": st[0]["new"]} if st else None})
+
+    @extend_schema(
+        summary="Синхронизация с учётной системой",
+        description="Выгрузка из 1С: JSON-массив товаров, CSV (text/csv) или файл в поле file (.csv/.json). "
+                    "Upsert по id, пустые ячейки CSV не трогают поле, колонки через точку: installment.months. "
+                    "CSV: ; или , кодировка UTF-8 или Windows-1251. При любой ошибке ничего не пишется. Нужен вход.",
+        request={"application/json": {"type": "array", "items": {"type": "object"}},
+                 "text/csv": {"type": "string"},
+                 "multipart/form-data": inline_serializer("ProductSyncFile", {"file": serializers.FileField()})},
+        examples=[OpenApiExample("JSON", request_only=True, media_type="application/json", value=[
+            {"id": "apple-airpods-5-white", "price_with_tariff": 89990, "price_without_tariff": 89990}]),
+                  OpenApiExample("CSV из 1С", request_only=True, media_type="text/csv", value=(
+                      "id;name;price_with_tariff;price_without_tariff;installment.monthly_payment;installment.months\n"
+                      "apple-airpods-5-white;Apple AirPods 5;89 990;89 990;7 499;12"))],
+        responses={200: inline_serializer("ProductSyncResult", {
+            "created": serializers.IntegerField(), "updated": serializers.IntegerField(),
+            "unchanged": serializers.IntegerField(),
+            "price_changed": serializers.ListField(child=serializers.DictField())}),
+            400: ERRORS, 403: OpenApiResponse(description="нужен вход"), 413: TOO_LARGE})
+    @action(detail=False, methods=["post"], parser_classes=[JSONParser, CSVParser, MultiPartParser],
+            permission_classes=[permissions.IsAuthenticated])
+    def sync(self, request):
+        f = request.FILES.get("file")
+        if f is not None:
+            raw = f.read()
+            rows = sync.parse_csv(sync.decode(raw)) if not f.name.lower().endswith(".json") else None
+            if rows is None:
+                try:
+                    rows = json.loads(sync.decode(raw))
+                except json.JSONDecodeError as e:
+                    raise ValidationError({"errors": [f"{f.name}: не JSON ({e})"]})
+        elif isinstance(request.data, bytes):
+            rows = sync.parse_csv(sync.decode(request.data))
+        else:
+            rows = request.data
+        if isinstance(rows, list) and len(rows) > settings.SYNC_LIMIT:
+            return Response({"errors": [f"слишком много строк: {len(rows)}, лимит {settings.SYNC_LIMIT}"]},
+                            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+        result, errors = sync.apply(rows)
+        if errors:
+            raise ValidationError({"errors": errors})
+        log.info("products sync created=%s updated=%s price_changed=%s",
+                 result["created"], result["updated"], len(result["price_changed"]))
+        return Response(result)
 
     @extend_schema(summary="Устаревшие ценники",
                    description="Товары, у которых цена (с тарифом, без тарифа, рассрочка) изменилась после "

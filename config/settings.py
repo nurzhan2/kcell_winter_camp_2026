@@ -126,6 +126,7 @@ LOGOUT_REDIRECT_URL = "/"
 # лимиты на размер задания печати
 PRINT_SYNC_LIMIT = int(os.getenv("PRINT_SYNC_LIMIT", 200))
 PRINT_JOB_LIMIT = int(os.getenv("PRINT_JOB_LIMIT", 10000))
+SYNC_LIMIT = int(os.getenv("SYNC_LIMIT", 10000))
 
 
 # Password validation
