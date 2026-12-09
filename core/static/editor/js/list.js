@@ -10,6 +10,13 @@
     draw();
   }
 
+  // при открытии сразу показываем шаблон по умолчанию, чтобы холст и превью не были пустыми
+  async function openDefault() {
+    const want = new URLSearchParams(location.search).get('template') || 'full-installment';
+    const t = items.find((x) => x.slug === want) || items[0];
+    if (t && !ED.tpl) ED.setTemplate(await ED.api('GET', `/api/templates/${t.slug}/`), false);
+  }
+
   function draw() {
     ul.innerHTML = '';
     items.forEach((t) => {
@@ -69,5 +76,5 @@
   mock.checked = ED.USE_MOCK;
   mock.onchange = () => { localStorage.setItem('ed_mock', mock.checked ? '1' : '0'); location.reload(); };
 
-  load().catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));
+  load().then(openDefault).catch(() => ED.status('Не удалось загрузить шаблоны (включите мок?)', 'err'));
 })();
