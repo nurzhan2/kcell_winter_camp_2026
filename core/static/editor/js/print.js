@@ -107,8 +107,6 @@
   function close() { modal.hidden = true; seq++; clearTimeout(timer); }
 
   pdfBtn.onclick = async () => {
-    // вкладку открываем сразу, пока есть жест пользователя, иначе её заблокирует браузер
-    const win = window.open('', '_blank');
     pdfBtn.disabled = true;
     showErr('');
     try {
@@ -119,10 +117,9 @@
       a.href = url;
       a.download = `${b.template}.pdf`;
       a.click();
-      if (win) win.location = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
       ED.status('PDF готов', 'ok');
     } catch (e) {
-      if (win) win.close();
       showErr('Печать не удалась: ' + msgOf(e));
     } finally {
       pdfBtn.disabled = false;
