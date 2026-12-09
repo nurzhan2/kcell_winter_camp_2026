@@ -15,6 +15,8 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
     path("api/", include(router.urls)),
+    path("editor/", TemplateView.as_view(template_name="editor/index.html"), name="editor"),
+    path("m/", TemplateView.as_view(template_name="mobile/index.html"), name="mobile"),
     path("dashboard/", ticket_list, name="dashboard"),
     path("", TemplateView.as_view(template_name="core/landing.html"), name="landing"),
 ]
